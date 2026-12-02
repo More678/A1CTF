@@ -45,6 +45,8 @@
     "wait_launch": "Waiting to be launched or have no public port",
     "flag_error": "Flag error, please check and try again.",
     "judge_error": "Judge error, please contact the administrator",
+    "part_correct": "\"{{name}}\" is correct, {{solved}}/{{total}} parts done",
+    "part_duplicate": "\"{{name}}\" was already submitted and does not score again",
     "submit_flag_title": "Submit your flag!",
     "submit_flag_placeholder": "Enter your flag here",
     "submit_flag_close": "Close",

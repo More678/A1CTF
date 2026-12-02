@@ -189,35 +189,46 @@ func TestBuiltinTemplates(t *testing.T) {
 	type tc struct {
 		ctx  Context
 		want bool
+		part string
 	}
 	cases := map[string][]tc{
 		"static": {
-			{Context{Flag: " FLAG{Abc} ", FlagTemplate: "flag{abc}"}, true},
-			{Context{Flag: "flag{abc}", TeamFlag: "flag{team}", FlagTemplate: "flag{abc}"}, false},
-			{Context{Flag: "flag{TEAM}", TeamFlag: "flag{team}", FlagTemplate: "flag{abc}"}, true},
+			{Context{Flag: " FLAG{Abc} ", FlagTemplate: "flag{abc}"}, true, ""},
+			{Context{Flag: "flag{abc}", TeamFlag: "flag{team}", FlagTemplate: "flag{abc}"}, false, ""},
+			{Context{Flag: "flag{TEAM}", TeamFlag: "flag{team}", FlagTemplate: "flag{abc}"}, true, ""},
 		},
 		"attachment_pool": {
-			{Context{Flag: "flag{p1} ", PoolFlag: "flag{p1}"}, true},
-			{Context{Flag: "flag{p2}", PoolFlag: "flag{p1}"}, false},
-			{Context{Flag: "", PoolFlag: ""}, false},
+			{Context{Flag: "flag{p1} ", PoolFlag: "flag{p1}"}, true, ""},
+			{Context{Flag: "flag{p2}", PoolFlag: "flag{p1}"}, false, ""},
+			{Context{Flag: "", PoolFlag: ""}, false, ""},
 		},
 		"hmac_team": {
-			{Context{Flag: hmacFlag("hash-a"), TeamHash: "hash-a"}, true},
-			{Context{Flag: hmacFlag("hash-b"), TeamHash: "hash-a"}, false},
+			{Context{Flag: hmacFlag("hash-a"), TeamHash: "hash-a"}, true, ""},
+			{Context{Flag: hmacFlag("hash-b"), TeamHash: "hash-a"}, false, ""},
 		},
 		"numeric_tolerance": {
-			{Context{Flag: "flag{3.1416}"}, true},
-			{Context{Flag: "3.14159"}, true},
-			{Context{Flag: "flag{3.2}"}, false},
-			{Context{Flag: "flag{pi}"}, false},
+			{Context{Flag: "flag{3.1416}"}, true, ""},
+			{Context{Flag: "3.14159"}, true, ""},
+			{Context{Flag: "flag{3.2}"}, false, ""},
+			{Context{Flag: "flag{pi}"}, false, ""},
 		},
 		"hash": {
-			{Context{Flag: "flag{example}"}, true},
-			{Context{Flag: "flag{wrong}"}, false},
+			{Context{Flag: "flag{example}"}, true, ""},
+			{Context{Flag: "flag{wrong}"}, false, ""},
 		},
 		"regex": {
-			{Context{Flag: "flag{0123456789abcdef0123456789abcdef}"}, true},
-			{Context{Flag: "flag{xyz}"}, false},
+			{Context{Flag: "flag{0123456789abcdef0123456789abcdef}"}, true, ""},
+			{Context{Flag: "flag{xyz}"}, false, ""},
+		},
+		"multi_flag": {
+			{Context{Flag: "flag{intended}"}, true, ""},
+			{Context{Flag: " flag{unintended} "}, true, ""},
+			{Context{Flag: "flag{other}"}, false, ""},
+		},
+		"multi_part": {
+			{Context{Flag: "flag{part_one}"}, true, "part1"},
+			{Context{Flag: "flag{part_three} "}, true, "part3"},
+			{Context{Flag: "flag{nope}"}, false, ""},
 		},
 	}
 
@@ -240,6 +251,9 @@ func TestBuiltinTemplates(t *testing.T) {
 				if res.Correct != c.want {
 					t.Fatalf("template %s case %d: got %v want %v", path, i, res.Correct, c.want)
 				}
+				if res.Part != c.part {
+					t.Fatalf("template %s case %d: got part %q want %q", path, i, res.Part, c.part)
+				}
 			}
 		}
 	}
@@ -252,6 +266,57 @@ func TestBuiltinTemplates(t *testing.T) {
 		name := strings.SplitN(e.Name(), ".", 2)[0]
 		if _, ok := cases[name]; !ok {
 			t.Fatalf("template %s has no test cases", e.Name())
+		}
+	}
+}
+
+func TestPartsMeta(t *testing.T) {
+	script := `const PARTS = [{ id: "a", name: "A", ratio: 0.25 }, { id: "b", ratio: 0.75 }];
+const DECAY = "part";
+function judge(ctx) { return ctx.flag === "a" ? "a" : (ctx.flag === "b" ? "b" : (ctx.flag === "t" ? true : (ctx.flag === "x" ? "x" : false))); }`
+
+	meta, err := Inspect(script)
+	if err != nil {
+		t.Fatalf("inspect: %v", err)
+	}
+	if len(meta.Parts) != 2 || meta.Parts[1].Name != "b" || meta.DecayMode != ModePart || meta.BloodMode != ModeWhole {
+		t.Fatalf("unexpected meta %+v", meta)
+	}
+
+	res, err := run(t, script, Context{Flag: "b"})
+	if err != nil || !res.Correct || res.Part != "b" {
+		t.Fatalf("expected part b, got %+v err=%v", res, err)
+	}
+	res, err = run(t, script, Context{Flag: "no"})
+	if err != nil || res.Correct || res.Part != "" {
+		t.Fatalf("expected WA, got %+v err=%v", res, err)
+	}
+	for _, flag := range []string{"t", "x"} {
+		if _, err := run(t, script, Context{Flag: flag}); !errors.Is(err, ErrInvalidPartID) {
+			t.Fatalf("flag %s: expected ErrInvalidPartID, got %v", flag, err)
+		}
+	}
+
+	if meta, err := Inspect(`function judge(ctx) { return true; }`); err != nil || len(meta.Parts) != 0 {
+		t.Fatalf("plain script: meta=%+v err=%v", meta, err)
+	}
+}
+
+func TestPartsMetaInvalid(t *testing.T) {
+	bad := map[string]string{
+		"ratio sum":     `const PARTS = [{ id: "a", ratio: 0.5 }]; function judge(ctx) { return false; }`,
+		"duplicate id":  `const PARTS = [{ id: "a", ratio: 0.5 }, { id: "a", ratio: 0.5 }]; function judge(ctx) { return false; }`,
+		"empty id":      `const PARTS = [{ id: "", ratio: 1 }]; function judge(ctx) { return false; }`,
+		"empty parts":   `const PARTS = []; function judge(ctx) { return false; }`,
+		"not array":     `const PARTS = "a"; function judge(ctx) { return false; }`,
+		"bad ratio":     `const PARTS = [{ id: "a", ratio: "1" }]; function judge(ctx) { return false; }`,
+		"bad decay":     `const PARTS = [{ id: "a", ratio: 1 }]; const DECAY = "x"; function judge(ctx) { return false; }`,
+		"bad blood":     `const PARTS = [{ id: "a", ratio: 1 }]; const BLOOD = 1; function judge(ctx) { return false; }`,
+		"decay no part": `const DECAY = "part"; function judge(ctx) { return false; }`,
+	}
+	for name, script := range bad {
+		if _, err := Inspect(script); err == nil {
+			t.Errorf("%s: expected error", name)
 		}
 	}
 }

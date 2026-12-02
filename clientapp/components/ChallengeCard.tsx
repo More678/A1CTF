@@ -17,11 +17,14 @@ interface ChallengeInfo {
     status: boolean,
     visible: boolean,
     belongStage: string | undefined,
-    gameID: number
+    gameID: number,
+    /** 分段得分题目：本队已解出的分段数和总分段数 */
+    solvedParts?: number,
+    totalParts?: number
 }
 
 export const ChallengeCard: FC<ChallengeInfo & React.HTMLAttributes<HTMLDivElement>> = ({
-    type, name, solved, score, rank: _rank, choiced, status, visible, gameID, belongStage, ...props
+    type, name, solved, score, rank: _rank, choiced, status, visible, gameID, belongStage, solvedParts, totalParts, ...props
 }) => {
 
     const {
@@ -152,6 +155,13 @@ export const ChallengeCard: FC<ChallengeInfo & React.HTMLAttributes<HTMLDivEleme
                             <div className="flex justify-end gap-[2px] w-[32px] h-full items-center text-green-600">
                                 <CircleCheckBig size={23} />
                             </div>
+                        </>
+                    ) : (totalParts ?? 0) > 0 && (solvedParts ?? 0) > 0 ? (
+                        <>
+                            <div className="flex-1" />
+                            <span className="flex-none text-sm font-bold text-amber-600" data-testid="challenge-part-progress">
+                                {solvedParts}/{totalParts}
+                            </span>
                         </>
                     ) : <></>}
 

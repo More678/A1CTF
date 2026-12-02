@@ -75,6 +75,43 @@ type JudgeConfig struct {
 	JudgeType    JudgeType `json:"judge_type"`
 	JudgeScript  *string   `json:"judge_script,omitempty"`
 	FlagTemplate *string   `json:"flag_template,omitempty"`
+
+	// 以下字段在保存时从评测脚本的 PARTS / DECAY / BLOOD 常量读出，不由前端填写
+	Parts     []JudgePart `json:"parts,omitempty"`
+	DecayMode string      `json:"decay_mode,omitempty"`
+	BloodMode string      `json:"blood_mode,omitempty"`
+}
+
+// JudgePart 分段得分题目的一个分段
+type JudgePart struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Ratio float64 `json:"ratio"`
+}
+
+const (
+	// PartModeWhole 按完整解出（交全所有分段）计算衰减 / 血分
+	PartModeWhole = "whole"
+	// PartModePart 每个分段单独计算衰减 / 血分
+	PartModePart = "part"
+)
+
+// IsPartial 是否为分段得分题目
+func (e *JudgeConfig) IsPartial() bool {
+	return e != nil && e.JudgeType == JudgeTypeScript && len(e.Parts) > 0
+}
+
+// FindPart 按 id 查找分段
+func (e *JudgeConfig) FindPart(id string) *JudgePart {
+	if e == nil {
+		return nil
+	}
+	for i := range e.Parts {
+		if e.Parts[i].ID == id {
+			return &e.Parts[i]
+		}
+	}
+	return nil
 }
 
 func (e JudgeConfig) Value() (driver.Value, error) {

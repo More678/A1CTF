@@ -7,7 +7,7 @@ import LazyMdxCompoents from "components/modules/LazyMdxCompoents";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, createSkipGlobalErrorConfig } from "utils/ApiHelper"
-import { GameNotice, NoticeCategory, ParticipationStatus, UserDetailGameChallenge, UserSimpleGameChallenge } from "utils/A1API"
+import { GameNotice, JudgePartResult, NoticeCategory, ParticipationStatus, UserDetailGameChallenge, UserSimpleGameChallenge } from "utils/A1API"
 
 import dayjs from "dayjs";
 import { Loader2 } from "lucide-react";
@@ -42,6 +42,10 @@ export interface ChallengeSolveStatus {
     solved: boolean;
     solve_count: number;
     cur_score: number;
+    /** 分段得分题目：本队已解出的分段数 */
+    solved_parts?: number;
+    /** 分段得分题目的分段数，普通题目为 0 */
+    total_parts?: number;
 }
 
 export function ChallengesView({
@@ -107,7 +111,20 @@ export function ChallengesView({
 
     const challengeSearched = searchParams.get("id") ? true : false
 
-    const setChallengeSolved = (id: number) => {
+    const setChallengeSolved = (id: number, partResult?: JudgePartResult) => {
+        // 分段得分题目还没交全：只更新进度
+        if (partResult && partResult.solved_parts < partResult.total_parts) {
+            setChallengeSolveStatusList((prev) => ({
+                ...prev,
+                [id]: {
+                    ...(prev[id] ?? { solved: false, solve_count: 0, cur_score: 0 }),
+                    solved_parts: partResult.solved_parts,
+                    total_parts: partResult.total_parts,
+                },
+            }))
+            return
+        }
+
         if (isAdmin()) {
             setChallengeSolveStatusList((prev) => ({
                 ...prev,

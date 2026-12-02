@@ -1528,7 +1528,22 @@ func AdminDeleteChallengeSolves(c *gin.Context) {
 		return
 	}
 
-	if len(solves) == 0 {
+	// 分段得分题目的分段解题记录
+	partQuery := tx.Where("game_id = ? AND challenge_id = ?", gameID, challengeID)
+	if payload.TeamID != nil {
+		partQuery = partQuery.Where("team_id = ?", *payload.TeamID)
+	}
+	var partSolveCount int64
+	if err := partQuery.Model(&models.PartSolve{}).Count(&partSolveCount).Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"code":    500,
+			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FailedToLoadSolves"}),
+		})
+		return
+	}
+
+	if len(solves) == 0 && partSolveCount == 0 {
 		tx.Rollback()
 		messageID := "NoSolveRecordsFound"
 		if payload.TeamID != nil {
@@ -1542,6 +1557,19 @@ func AdminDeleteChallengeSolves(c *gin.Context) {
 	}
 
 	// 删除解题记录
+	partDelete := tx.Where("game_id = ? AND challenge_id = ?", gameID, challengeID)
+	if payload.TeamID != nil {
+		partDelete = partDelete.Where("team_id = ?", *payload.TeamID)
+	}
+	if err := partDelete.Delete(&models.PartSolve{}).Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"code":    500,
+			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FailedToDeleteSolves"}),
+		})
+		return
+	}
+
 	if err := query.Delete(&models.Solve{}).Error; err != nil {
 		tx.Rollback()
 		c.JSON(http.StatusInternalServerError, gin.H{

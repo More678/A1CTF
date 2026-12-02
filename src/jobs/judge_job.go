@@ -18,10 +18,11 @@ import (
 )
 
 // evaluateJudge 判断提交内容是否正确。返回 error 表示评测本身出错（记为 JudgeError）。
-func evaluateJudge(judge *models.Judge) (bool, error) {
+// 分段得分题目判对时 part 为命中的分段 id。
+func evaluateJudge(judge *models.Judge) (correct bool, part string, err error) {
 	judgeConfig := judge.GameChallenge.JudgeConfig
 	if judgeConfig == nil {
-		return false, fmt.Errorf("judge config is missing for game %d challenge %d", judge.GameID, judge.ChallengeID)
+		return false, "", fmt.Errorf("judge config is missing for game %d challenge %d", judge.GameID, judge.ChallengeID)
 	}
 
 	switch judge.JudgeType {
@@ -30,21 +31,21 @@ func evaluateJudge(judge *models.Judge) (bool, error) {
 		case models.FlagTypeDynamic, models.FlagTypeAttachmentPool:
 			// 动态（含附件池）和TeamFlag库里的比较
 			if judge.FlagID == nil {
-				return false, fmt.Errorf("team flag is missing")
+				return false, "", fmt.Errorf("team flag is missing")
 			}
-			return judge.JudgeContent == judge.TeamFlag.FlagContent, nil
+			return judge.JudgeContent == judge.TeamFlag.FlagContent, "", nil
 		case models.FlagTypeStatic:
 			// 静态直接比较
 			if judgeConfig.FlagTemplate == nil {
-				return false, fmt.Errorf("flag template is missing")
+				return false, "", fmt.Errorf("flag template is missing")
 			}
-			return judge.JudgeContent == *judgeConfig.FlagTemplate, nil
+			return judge.JudgeContent == *judgeConfig.FlagTemplate, "", nil
 		default:
-			return false, fmt.Errorf("unknown flag type: %s", judge.Challenge.FlagType)
+			return false, "", fmt.Errorf("unknown flag type: %s", judge.Challenge.FlagType)
 		}
 	case models.JudgeTypeScript:
 		if judgeConfig.JudgeScript == nil {
-			return false, fmt.Errorf("judge script is missing")
+			return false, "", fmt.Errorf("judge script is missing")
 		}
 
 		ctx := judgescript.Context{
@@ -76,16 +77,16 @@ func evaluateJudge(judge *models.Judge) (bool, error) {
 				zap.String("log", line))
 		}
 		if err != nil {
-			return false, fmt.Errorf("judge script error (game %d challenge %d): %w", judge.GameID, judge.ChallengeID, err)
+			return false, "", fmt.Errorf("judge script error (game %d challenge %d): %w", judge.GameID, judge.ChallengeID, err)
 		}
-		return result.Correct, nil
+		return result.Correct, result.Part, nil
 	default:
-		return false, fmt.Errorf("unknown judge type: %s", judge.JudgeType)
+		return false, "", fmt.Errorf("unknown judge type: %s", judge.JudgeType)
 	}
 }
 
 func processQueueingJudge(judge *models.Judge) error {
-	flagCorrect, err := evaluateJudge(judge)
+	flagCorrect, part, err := evaluateJudge(judge)
 	if err != nil {
 		judge.JudgeStatus = models.JudgeError
 		return err
@@ -96,6 +97,9 @@ func processQueueingJudge(judge *models.Judge) error {
 		return nil
 	}
 
+	if part != "" {
+		return acceptPartJudge(judge, part)
+	}
 	return acceptJudge(judge)
 }
 
@@ -111,6 +115,11 @@ func acceptJudge(judge *models.Judge) error {
 	a1locks.RankRWLock.Lock()
 	defer a1locks.RankRWLock.Unlock()
 
+	return insertSolve(judge, true)
+}
+
+// insertSolve 写入一条完整解出记录（调用方需持有 RankRWLock），announceBlood 为 false 时不发一二三血公告
+func insertSolve(judge *models.Judge, announceBlood bool) error {
 	// 查询已经解出来的人
 	var solves []models.Solve
 	if err := dbtool.DB().Where("game_id = ? AND challenge_id = ? AND solve_time >= ? AND solve_time <= ? AND solve_status = ?", judge.GameID, judge.ChallengeID, judge.Game.StartTime, judge.Game.EndTime, models.SolveCorrect).Preload("Team").Find(&solves).Error; err != nil {
@@ -147,7 +156,7 @@ func acceptJudge(judge *models.Judge) error {
 		return fmt.Errorf("database error: %w data: %+v", err, judge)
 	}
 
-	if newSolve.Rank <= 3 {
+	if announceBlood && newSolve.Rank <= 3 {
 		var solveDetail = models.Solve{}
 
 		if err := dbtool.DB().Where("solve_id = ?", newSolve.SolveID).Preload("Challenge").Preload("Team").First(&solveDetail).Error; err != nil {

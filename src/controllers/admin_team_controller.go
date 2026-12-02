@@ -141,7 +141,6 @@ func AdminListTeams(c *gin.Context) {
 	})
 }
 
-
 // AdminGetTeamByHash 管理员通过 team_hash 查询队伍信息
 func AdminGetTeamByHash(c *gin.Context) {
 	teamHash := c.Param("team_hash")
@@ -172,12 +171,12 @@ func AdminGetTeamByHash(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"code": 200,
 		"data": gin.H{
-			"team_id":    team.TeamID,
-			"team_name":  team.TeamName,
-			"team_hash":  team.TeamHash,
+			"team_id":     team.TeamID,
+			"team_name":   team.TeamName,
+			"team_hash":   team.TeamHash,
 			"team_avatar": team.TeamAvatar,
 			"team_slogan": team.TeamSlogan,
-			"game_id":    team.GameID,
+			"game_id":     team.GameID,
 			"team_status": team.TeamStatus,
 		},
 	})
@@ -305,6 +304,14 @@ func AdminBanTeam(c *gin.Context) {
 		}
 		challengeSolvedList = append(challengeSolvedList, solve.ChallengeID)
 	}
+	// 分段得分题目只交了部分分段时没有 Solve，也需要重算分段排名
+	var partChallengeIDs []int64
+	dbtool.DB().Model(&models.PartSolve{}).Where("team_id = ?", team.TeamID).Distinct().Pluck("challenge_id", &partChallengeIDs)
+	for _, challengeID := range partChallengeIDs {
+		if !slices.Contains(challengeSolvedList, challengeID) {
+			challengeSolvedList = append(challengeSolvedList, challengeID)
+		}
+	}
 
 	// 更新队伍状态为禁赛
 	oldStatus := team.TeamStatus
@@ -401,6 +408,14 @@ func AdminUnbanTeam(c *gin.Context) {
 			continue
 		}
 		challengeSolvedList = append(challengeSolvedList, solve.ChallengeID)
+	}
+	// 分段得分题目只交了部分分段时没有 Solve，也需要重算分段排名
+	var partChallengeIDs []int64
+	dbtool.DB().Model(&models.PartSolve{}).Where("team_id = ?", team.TeamID).Distinct().Pluck("challenge_id", &partChallengeIDs)
+	for _, challengeID := range partChallengeIDs {
+		if !slices.Contains(challengeSolvedList, challengeID) {
+			challengeSolvedList = append(challengeSolvedList, challengeID)
+		}
 	}
 
 	// 更新队伍状态为已批准

@@ -6,13 +6,13 @@ import {
     animated,
     useTransition,
 } from '@react-spring/web'
-import { UserDetailGameChallenge } from "utils/A1API";
+import { JudgePartResult, UserDetailGameChallenge } from "utils/A1API";
 import { api } from "utils/ApiHelper";
 import { toast } from 'react-toastify/unstyled';
 import { ChallengeSolveStatus } from "components/user/game/ChallengesView";
 import { useTranslation } from "react-i18next";
 
-const SubmitFlagView = ({ curChallenge, gameID, setChallengeSolved, challengeSolveStatusList: _challengeSolveStatusList, visible, setVisible }: { curChallenge: UserDetailGameChallenge | undefined, gameID: number, setChallengeSolved: (id: number) => void, challengeSolveStatusList: Record<number, ChallengeSolveStatus>, visible: boolean, setVisible: Dispatch<SetStateAction<boolean>> }) => {
+const SubmitFlagView = ({ curChallenge, gameID, setChallengeSolved, challengeSolveStatusList: _challengeSolveStatusList, visible, setVisible }: { curChallenge: UserDetailGameChallenge | undefined, gameID: number, setChallengeSolved: (id: number, partResult?: JudgePartResult) => void, challengeSolveStatusList: Record<number, ChallengeSolveStatus>, visible: boolean, setVisible: Dispatch<SetStateAction<boolean>> }) => {
 
     const { t } = useTranslation("challenge_view");
     const [flag, setFlag] = useState<string>("");
@@ -51,13 +51,29 @@ const SubmitFlagView = ({ curChallenge, gameID, setChallengeSolved, challengeSol
                         api.user.userGameJudgeResult(gameID, res.data.data.judge_id)
                             .then((res2) => {
                                 if (res2.status == 200) {
-                                    if (res2.data.data.judge_status == "JudgeAC") {
+                                    const partResult = res2.data.data.part_result
+                                    if (res2.data.data.judge_status == "JudgeAC" && partResult && partResult.solved_parts < partResult.total_parts) {
+                                        // 分段得分题目还没交全：提示命中的分段和进度，保留提交框
+                                        setJudgeing(false)
+                                        clearInterval(judgeingInter)
+                                        setFlag("")
+                                        if (partResult.duplicate) {
+                                            toast.info(t("part_duplicate", { name: partResult.part_name }))
+                                        } else {
+                                            toast.success(t("part_correct", { name: partResult.part_name, solved: partResult.solved_parts, total: partResult.total_parts }))
+                                        }
+                                        setChallengeSolved(curChallenge?.challenge_id || 0, partResult)
+                                    } else if (res2.data.data.judge_status == "JudgeAC") {
                                         setVisible(false)
                                         setJudgeing(false)
                                         clearInterval(judgeingInter)
 
+                                        if (partResult?.duplicate) {
+                                            toast.info(t("part_duplicate", { name: partResult.part_name }))
+                                        }
+
                                         setTimeout(() => {
-                                            setChallengeSolved(curChallenge?.challenge_id || 0)
+                                            setChallengeSolved(curChallenge?.challenge_id || 0, partResult)
                                         }, 200)
 
                                     } else if (res2.data.data.judge_status == "JudgeWA") {

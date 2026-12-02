@@ -45,6 +45,8 @@
     "wait_launch": "靶机等待启动或无公网端口",
     "flag_error": "Flag 错误, 请检查后重新尝试",
     "judge_error": "Flag 校验错误, 请联系管理员",
+    "part_correct": "「{{name}}」正确，已完成 {{solved}}/{{total}} 段",
+    "part_duplicate": "「{{name}}」之前已经提交过，不重复得分",
     "submit_flag_title": "提交你的Flag!",
     "submit_flag_placeholder": "请输入正确的Flag",
     "submit_flag_close": "关闭",

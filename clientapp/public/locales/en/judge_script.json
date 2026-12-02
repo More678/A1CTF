@@ -22,7 +22,9 @@
         "hmac_team": "HMAC team flag (team_hash)",
         "numeric_tolerance": "Numeric tolerance",
         "hash": "Hash comparison (md5 / sha256)",
-        "regex": "Regex match"
+        "regex": "Regex match",
+        "multi_flag": "Multiple accepted flags",
+        "multi_part": "Partial scoring (multiple flags)"
     },
     "test": {
         "title": "Test run",
@@ -43,7 +45,8 @@
             "error": "Judge error",
             "duration": "{{ms}} ms",
             "logs": "console output",
-            "no_logs": "No output"
+            "no_logs": "No output",
+            "part": "Matched part: {{part}}"
         },
         "empty_script": "Write a judge script first"
     }

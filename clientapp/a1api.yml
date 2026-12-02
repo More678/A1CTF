@@ -1718,6 +1718,10 @@ paths:
                         type: array
                         items:
                           $ref: '#/components/schemas/UserSimpleGameSolvedChallenge'
+                      part_progress:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/UserPartProgress'
                     required:
                       - challenges
                       - solved_challenges
@@ -1949,6 +1953,8 @@ paths:
                           - JudgeWA
                           - JudgeAC
                           - JudgeTimeout
+                      part_result:
+                        $ref: '#/components/schemas/JudgePartResult'
                     required:
                       - judge_id
                       - judge_status
@@ -4306,9 +4312,51 @@ components:
           nullable: true
         judge_type:
           $ref: '#/components/schemas/JudgeType'
+        parts:
+          type: array
+          description: 分段得分题目的分段，保存时由后端从脚本 PARTS 常量读出
+          items:
+            $ref: '#/components/schemas/JudgePart'
+        decay_mode:
+          type: string
+          enum: [whole, part]
+        blood_mode:
+          type: string
+          enum: [whole, part]
       required:
         - flag_template
         - judge_type
+    JudgePart:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        ratio: { type: number, format: double }
+      required: [id, name, ratio]
+    JudgePartResult:
+      type: object
+      properties:
+        part_id: { type: string }
+        part_name: { type: string }
+        duplicate: { type: boolean }
+        solved_parts: { type: integer }
+        total_parts: { type: integer }
+      required: [part_id, part_name, duplicate, solved_parts, total_parts]
+    UserPartProgress:
+      type: object
+      properties:
+        challenge_id: { type: integer }
+        solved_parts: { type: integer }
+      required: [challenge_id, solved_parts]
+    PartialChallenge:
+      type: object
+      properties:
+        challenge_id: { type: integer }
+        challenge_name: { type: string }
+        score: { type: number, format: float }
+        solved_parts: { type: integer }
+        total_parts: { type: integer }
+      required: [challenge_id, challenge_name, score, solved_parts, total_parts]
     ChallengeCategory:
       type: string
       enum:
@@ -4388,6 +4436,7 @@ components:
       type: object
       properties:
         correct: { type: boolean }
+        part: { type: string }
         error: { type: string }
         logs:
           type: array
@@ -4695,6 +4744,9 @@ components:
           $ref: '#/components/schemas/ChallengeCategory'
         belong_stage:
           type: string
+        total_parts:
+          type: integer
+          description: 分段得分题目的分段数，普通题目不返回
       required:
         - challenge_id
         - challenge_name
@@ -5166,6 +5218,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SolvedChallenge'
+        partial_challenges:
+          type: array
+          items:
+            $ref: '#/components/schemas/PartialChallenge'
         score_adjustments:
           type: array
           items:

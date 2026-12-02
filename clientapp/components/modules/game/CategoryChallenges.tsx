@@ -135,6 +135,8 @@ export default function CategoryChallenges({
                                                 choiced={curChallenge?.challenge_id == challenge.challenge_id}
                                                 onClick={handleChangeChallenge(challenge?.challenge_id ?? 0)}
                                                 status={challengeSolveStatusList[challenge?.challenge_id ?? 0].solved}
+                                                solvedParts={challengeSolveStatusList[challenge?.challenge_id ?? 0].solved_parts}
+                                                totalParts={challengeSolveStatusList[challenge?.challenge_id ?? 0].total_parts}
                                             />
                                         ) : (
                                             <div className="h-[100px]"></div>

@@ -7,6 +7,15 @@
 //	}
 //
 // judge 必须返回布尔值，true 为 AC，false 为 WA；抛出异常、超时或返回非布尔值都视为评测错误。
+//
+// 分段得分：脚本顶层声明 PARTS 常量后，judge 改为返回命中的分段 id（字符串）或 false。
+//
+//	const PARTS = [
+//	    { id: "p1", name: "第一段", ratio: 0.3 },
+//	    { id: "p2", name: "第二段", ratio: 0.7 },
+//	];
+//	const DECAY = "whole"; // whole: 按完整解出的队伍数衰减；part: 各段按自己的解出数单独衰减
+//	const BLOOD = "whole"; // whole: 最先交全所有分段的队伍得血分；part: 每段单独计算一二三血
 package judgescript
 
 import (
@@ -18,6 +27,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +47,14 @@ const (
 	maxLogLines       = 100
 	maxLogLineLength  = 1024
 	maxCachedPrograms = 512
+
+	// MaxParts 分段数量上限
+	MaxParts = 20
+
+	// ModeWhole 按完整解出（交全所有分段）计算
+	ModeWhole = "whole"
+	// ModePart 每个分段单独计算
+	ModePart = "part"
 )
 
 var (
@@ -45,7 +63,22 @@ var (
 	ErrMissingJudgeFunc = errors.New("judge script must define function judge(ctx)")
 	ErrNonBooleanResult = errors.New("judge(ctx) must return a boolean")
 	ErrTimeout          = errors.New("judge script timed out")
+	ErrInvalidPartID    = errors.New("judge(ctx) must return false or the id of a part declared in PARTS")
 )
+
+// Part 脚本 PARTS 常量中声明的一个分段
+type Part struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Ratio float64 `json:"ratio"`
+}
+
+// Meta 从脚本顶层常量读出的分段配置。Parts 为空表示普通题目（judge 返回布尔值）。
+type Meta struct {
+	Parts     []Part `json:"parts,omitempty"`
+	DecayMode string `json:"decay_mode,omitempty"`
+	BloodMode string `json:"blood_mode,omitempty"`
+}
 
 // Context 传给脚本 judge(ctx) 的参数
 type Context struct {
@@ -78,7 +111,9 @@ func (c Context) toJSObject() map[string]interface{} {
 
 // Result 脚本执行结果
 type Result struct {
-	Correct  bool
+	Correct bool
+	// Part 分段题目命中的分段 id，普通题目为空
+	Part     string
 	Logs     []string
 	Duration time.Duration
 }
@@ -119,14 +154,21 @@ func compile(script string) (*goja.Program, error) {
 	return program, nil
 }
 
-// Validate 校验脚本：长度、语法，以及是否定义了 judge 函数。保存题目时调用。
+// Validate 校验脚本：长度、语法、是否定义了 judge 函数，以及分段常量是否合法。保存题目时调用。
 func Validate(script string) error {
+	_, err := Inspect(script)
+	return err
+}
+
+// Inspect 校验脚本并读出 PARTS / DECAY / BLOOD 常量
+func Inspect(script string) (Meta, error) {
 	program, err := compile(script)
 	if err != nil {
-		return err
+		return Meta{}, err
 	}
 
 	vm, _ := newRuntime()
+	var meta Meta
 	_, err = runWithTimeout(vm, DefaultTimeout, func() (goja.Value, error) {
 		if _, err := vm.RunProgram(program); err != nil {
 			return nil, err
@@ -134,9 +176,108 @@ func Validate(script string) error {
 		if _, ok := goja.AssertFunction(vm.Get(EntryFunctionName)); !ok {
 			return nil, ErrMissingJudgeFunc
 		}
-		return nil, nil
+		var err error
+		meta, err = readMeta(vm)
+		return nil, err
 	})
-	return err
+	return meta, err
+}
+
+// readMeta 读取并校验脚本顶层的 PARTS / DECAY / BLOOD 常量（需在 RunProgram 之后调用）
+func readMeta(vm *goja.Runtime) (Meta, error) {
+	meta := Meta{}
+
+	readGlobal := func(name string) (goja.Value, error) {
+		return vm.RunString("typeof " + name + " === 'undefined' ? undefined : " + name)
+	}
+
+	partsValue, err := readGlobal("PARTS")
+	if err != nil {
+		return meta, err
+	}
+	decayValue, err := readGlobal("DECAY")
+	if err != nil {
+		return meta, err
+	}
+	bloodValue, err := readGlobal("BLOOD")
+	if err != nil {
+		return meta, err
+	}
+
+	if goja.IsUndefined(partsValue) || goja.IsNull(partsValue) {
+		if !goja.IsUndefined(decayValue) || !goja.IsUndefined(bloodValue) {
+			return meta, errors.New("DECAY / BLOOD only take effect together with PARTS")
+		}
+		return meta, nil
+	}
+
+	rawParts, ok := partsValue.Export().([]interface{})
+	if !ok || len(rawParts) == 0 {
+		return meta, errors.New("PARTS must be a non-empty array")
+	}
+	if len(rawParts) > MaxParts {
+		return meta, fmt.Errorf("PARTS can declare at most %d parts", MaxParts)
+	}
+
+	seen := make(map[string]bool)
+	total := 0.0
+	for i, raw := range rawParts {
+		obj, ok := raw.(map[string]interface{})
+		if !ok {
+			return meta, fmt.Errorf("PARTS[%d] must be an object like { id, name, ratio }", i)
+		}
+		id, _ := obj["id"].(string)
+		name, _ := obj["name"].(string)
+		ratio, ok := toFloat(obj["ratio"])
+		if strings.TrimSpace(id) == "" {
+			return meta, fmt.Errorf("PARTS[%d].id must be a non-empty string", i)
+		}
+		if seen[id] {
+			return meta, fmt.Errorf("PARTS[%d].id %q is duplicated", i, id)
+		}
+		seen[id] = true
+		if !ok || ratio <= 0 || ratio > 1 || math.IsNaN(ratio) {
+			return meta, fmt.Errorf("PARTS[%d].ratio must be a number in (0, 1]", i)
+		}
+		if strings.TrimSpace(name) == "" {
+			name = id
+		}
+		total += ratio
+		meta.Parts = append(meta.Parts, Part{ID: id, Name: name, Ratio: ratio})
+	}
+	if math.Abs(total-1) > 1e-6 {
+		return meta, fmt.Errorf("the ratios in PARTS must add up to 1 (got %g)", total)
+	}
+
+	readMode := func(name string, value goja.Value) (string, error) {
+		if goja.IsUndefined(value) {
+			return ModeWhole, nil
+		}
+		mode, ok := value.Export().(string)
+		if !ok || (mode != ModeWhole && mode != ModePart) {
+			return "", fmt.Errorf("%s must be \"%s\" or \"%s\"", name, ModeWhole, ModePart)
+		}
+		return mode, nil
+	}
+	if meta.DecayMode, err = readMode("DECAY", decayValue); err != nil {
+		return meta, err
+	}
+	if meta.BloodMode, err = readMode("BLOOD", bloodValue); err != nil {
+		return meta, err
+	}
+	return meta, nil
+}
+
+func toFloat(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return float64(n), true
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	}
+	return 0, false
 }
 
 // Run 执行评测脚本
@@ -150,6 +291,7 @@ func Run(script string, ctx Context, timeout time.Duration) (Result, error) {
 	}
 
 	vm, logs := newRuntime()
+	var meta Meta
 	value, err := runWithTimeout(vm, timeout, func() (goja.Value, error) {
 		if _, err := vm.RunProgram(program); err != nil {
 			return nil, err
@@ -157,6 +299,10 @@ func Run(script string, ctx Context, timeout time.Duration) (Result, error) {
 		judgeFunc, ok := goja.AssertFunction(vm.Get(EntryFunctionName))
 		if !ok {
 			return nil, ErrMissingJudgeFunc
+		}
+		var err error
+		if meta, err = readMeta(vm); err != nil {
+			return nil, err
 		}
 		return judgeFunc(goja.Undefined(), vm.ToValue(ctx.toJSObject()))
 	})
@@ -167,12 +313,35 @@ func Run(script string, ctx Context, timeout time.Duration) (Result, error) {
 		return result, err
 	}
 
-	correct, ok := value.Export().(bool)
-	if !ok {
-		return result, ErrNonBooleanResult
+	exported := value.Export()
+
+	// 普通题目：只接受布尔值
+	if len(meta.Parts) == 0 {
+		correct, ok := exported.(bool)
+		if !ok {
+			return result, ErrNonBooleanResult
+		}
+		result.Correct = correct
+		return result, nil
 	}
-	result.Correct = correct
-	return result, nil
+
+	// 分段题目：false 为 WA，字符串为命中的分段 id
+	switch v := exported.(type) {
+	case bool:
+		if v {
+			return result, ErrInvalidPartID
+		}
+		return result, nil
+	case string:
+		for _, part := range meta.Parts {
+			if part.ID == v {
+				result.Correct = true
+				result.Part = v
+				return result, nil
+			}
+		}
+	}
+	return result, ErrInvalidPartID
 }
 
 func runWithTimeout(vm *goja.Runtime, timeout time.Duration, fn func() (goja.Value, error)) (value goja.Value, err error) {

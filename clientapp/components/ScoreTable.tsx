@@ -135,8 +135,13 @@ export function ScoreTable(
                     <span>{target.team_name}</span>
                     <span>{challenge.challenge_name}</span>
                     <span>{dayjs(targetChallenge.solve_time).format("YYYY-MM-DD HH:mm:ss")}</span>
-                    <span className="text-green-300">+ {challenge.cur_score} pts</span>
-                    {(targetChallenge.rank ?? 4) <= 3 && challenge.cur_score != targetChallenge.score && (
+                    {(challenge.total_parts ?? 0) > 0 ? (
+                        // 分段得分题目：分数来自各段（含分段血分），直接显示合计
+                        <span className="text-green-300">+ {targetChallenge.score} pts ({challenge.total_parts}/{challenge.total_parts})</span>
+                    ) : (
+                        <span className="text-green-300">+ {challenge.cur_score} pts</span>
+                    )}
+                    {(challenge.total_parts ?? 0) == 0 && (targetChallenge.rank ?? 4) <= 3 && challenge.cur_score != targetChallenge.score && (
                         <div className='flex overflow-hidden'>
                             <span className='text-amber-500'> + {(targetChallenge.score ?? 0) - challenge.cur_score} pts for rank {targetChallenge.rank}</span>
                         </div>
@@ -176,6 +181,25 @@ export function ScoreTable(
                 )
             }
         } else {
+            // 分段得分题目还没交全：显示进度
+            const partial = target.partial_challenges?.find((e) => e.challenge_id == challenge.challenge_id)
+            if (partial) {
+                const cardView = ReactDOMServer.renderToStaticMarkup(
+                    <div className="flex flex-col text-[12px]">
+                        <span>{target.team_name}</span>
+                        <span>{challenge.challenge_name}</span>
+                        <span>{partial.solved_parts}/{partial.total_parts}</span>
+                        <span className="text-green-300">+ {partial.score} pts</span>
+                    </div>
+                )
+                return (
+                    <span
+                        data-tooltip-id="challengeTooltip"
+                        data-tooltip-html={cardView}
+                        className="text-[11px] font-bold text-amber-600"
+                    >{partial.solved_parts}/{partial.total_parts}</span>
+                )
+            }
             return (<></>)
         }
     }

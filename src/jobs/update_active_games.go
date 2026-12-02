@@ -3,6 +3,7 @@ package jobs
 import (
 	"a1ctf/src/db/models"
 	dbtool "a1ctf/src/utils/db_tool"
+	partscoring "a1ctf/src/utils/part_scoring"
 	"a1ctf/src/utils/ristretto_tool"
 	"a1ctf/src/utils/zaphelper"
 	"math"
@@ -53,6 +54,20 @@ func updateActiveGameScores(game_ids []int64) {
 		}
 	}
 
+	// 3.1 分段得分题目：统计每道题每一段的解题人数
+	partSolves, err := partscoring.LoadValidPartSolves(game_ids)
+	if err != nil {
+		zaphelper.Logger.Error("Failed to load part solves", zap.Error(err))
+		return
+	}
+	partCountMap := make(map[int64]map[string]int32) // ingame_id -> part_id -> solve_count
+	for _, ps := range partSolves {
+		if partCountMap[ps.IngameID] == nil {
+			partCountMap[ps.IngameID] = make(map[string]int32)
+		}
+		partCountMap[ps.IngameID][ps.PartID]++
+	}
+
 	// 4. 更新每道题的解题人数和分数（只更新有变化的）
 	var challengesToUpdate []models.GameChallenge
 	gameChallengeMap := make(map[int64]models.GameChallenge)
@@ -73,12 +88,24 @@ func updateActiveGameScores(game_ids []int64) {
 			dynamicRatio := (1 - minRatio) * math.Exp((1-float64(solveCount))/gc.Difficulty)
 			newCurScore = math.Floor(gc.TotalScore * (minRatio + dynamicRatio))
 		}
+		// 分段得分题目：计算各段分数，按段单独衰减时整题分数为各段分数之和
+		oldPartScores := gc.PartScores
+		if gc.JudgeConfig.IsPartial() {
+			partScores, partTotal := partscoring.ComputePartScores(&gc, newCurScore, partCountMap[gc.IngameID])
+			if gc.JudgeConfig.DecayMode == models.PartModePart {
+				newCurScore = partTotal
+			}
+			gc.PartScores = partScores
+		} else {
+			gc.PartScores = nil
+		}
+
 		gc.CurScore = newCurScore
 
 		gameChallengeMap[gc.IngameID] = gc
 
 		// 只有当解题人数或分数发生变化时才加入更新列表
-		if oldSolveCount != solveCount || oldCurScore != newCurScore {
+		if oldSolveCount != solveCount || oldCurScore != newCurScore || !partScoresEqual(oldPartScores, gc.PartScores) {
 			challengesToUpdate = append(challengesToUpdate, gc)
 		}
 	}
@@ -86,7 +113,7 @@ func updateActiveGameScores(game_ids []int64) {
 	// 批量更新 GameChallenge（只更新有变化的）
 	if len(challengesToUpdate) > 0 {
 		for _, gc := range challengesToUpdate {
-			if err := dbtool.DB().Model(&gc).Select("solve_count", "cur_score").Updates(gc).Error; err != nil {
+			if err := dbtool.DB().Model(&gc).Select("solve_count", "cur_score", "part_scores").Updates(gc).Error; err != nil {
 				zaphelper.Logger.Error("Failed to update game challenge", zap.Error(err), zap.Int64("ingame_id", gc.IngameID))
 			}
 		}
@@ -121,7 +148,8 @@ func updateActiveGameScores(game_ids []int64) {
 		}
 
 		if gc, exists := gameChallengeMap[solve.IngameID]; exists && gc.Visible {
-			teamScores[solve.TeamID] += gc.CurScore
+			// 分段得分题目的分数来自各段，完整解出记录本身不加分
+			teamScores[solve.TeamID] += partscoring.SolveBaseScore(&gc)
 		}
 	}
 
@@ -133,7 +161,7 @@ func updateActiveGameScores(game_ids []int64) {
 			continue
 		}
 
-		if gc, exists := gameChallengeMap[solve.IngameID]; exists && gc.Visible && gc.BloodRewardEnabled {
+		if gc, exists := gameChallengeMap[solve.IngameID]; exists && gc.Visible && gc.BloodRewardEnabled && partscoring.WholeBloodEnabled(&gc) {
 			if game, gameExists := gameMap[solve.GameID]; gameExists {
 				var rewardPercent int64
 				switch solve.Rank {
@@ -148,6 +176,21 @@ func updateActiveGameScores(game_ids []int64) {
 					reward := gc.CurScore * float64(rewardPercent) / 100.0
 					teamScores[solve.TeamID] += math.Max(math.Floor(reward), 1)
 				}
+			}
+		}
+	}
+
+	// 7.2.1 分段得分题目：各段分数和分段血分
+	for _, ps := range partSolves {
+		gc, exists := gameChallengeMap[ps.IngameID]
+		if !exists || !gc.Visible || !gc.JudgeConfig.IsPartial() {
+			continue
+		}
+		partScore := partscoring.PartScore(&gc, ps.PartID)
+		teamScores[ps.TeamID] += partScore
+		if gc.BloodRewardEnabled && gc.JudgeConfig.BloodMode == models.PartModePart {
+			if game, gameExists := gameMap[ps.GameID]; gameExists {
+				teamScores[ps.TeamID] += partscoring.BloodReward(&game, partScore, ps.Rank)
 			}
 		}
 	}
@@ -291,10 +334,11 @@ func UpdateActiveGameScoreBoard() {
 				continue
 			}
 
-			challengeScore := solve.GameChallenge.CurScore
+			// 分段得分题目的分数来自各段，完整解出记录本身不加分
+			challengeScore := partscoring.SolveBaseScore(&solve.GameChallenge)
 
 			// 这里计算分数了，处理一下三血
-			if solve.GameChallenge.BloodRewardEnabled && solve.Rank <= 3 {
+			if solve.GameChallenge.BloodRewardEnabled && solve.Rank <= 3 && partscoring.WholeBloodEnabled(&solve.GameChallenge) {
 
 				var rankRewardEnabled bool = false
 
@@ -344,6 +388,34 @@ func UpdateActiveGameScoreBoard() {
 				scoreBoardData.Score += challengeScore
 				teamMap[solve.TeamID] = scoreBoardData
 			}
+		}
+
+		// 分段得分题目：各段分数和分段血分
+		partSolves, err := partscoring.LoadValidPartSolves([]int64{gameID})
+		if err != nil {
+			zaphelper.Logger.Error("Failed to load part solves for game ", zap.Error(err), zap.Int64("game_id", gameID))
+			return
+		}
+		for _, ps := range partSolves {
+			if !ps.GameChallenge.Visible || !ps.GameChallenge.JudgeConfig.IsPartial() {
+				continue
+			}
+			partScore := partscoring.PartScore(&ps.GameChallenge, ps.PartID)
+			if ps.GameChallenge.BloodRewardEnabled && ps.GameChallenge.JudgeConfig.BloodMode == models.PartModePart {
+				partScore += partscoring.BloodReward(&game, partscoring.PartScore(&ps.GameChallenge, ps.PartID), ps.Rank)
+			}
+			scoreBoardData, exists := teamMap[ps.TeamID]
+			if !exists {
+				scoreBoardData = models.ScoreBoardData{
+					TeamName:             ps.Team.TeamName,
+					SolvedChallenges:     make([]string, 0),
+					NewSolvedChallengeID: nil,
+					Score:                0,
+					RecordTime:           curTime,
+				}
+			}
+			scoreBoardData.Score += partScore
+			teamMap[ps.TeamID] = scoreBoardData
 		}
 
 		// 加载分数修正
@@ -447,4 +519,16 @@ func UpdateGameScoreBoardCache() {
 			continue
 		}
 	}
+}
+
+func partScoresEqual(a, b models.PartScores) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if bv, ok := b[k]; !ok || bv != v {
+			return false
+		}
+	}
+	return true
 }

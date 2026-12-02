@@ -76,6 +76,11 @@ func HandleRecalculateRankForAChallengeTask(ctx context.Context, t *asynq.Task) 
 				return fmt.Errorf("database error %w", asynq.SkipRetry)
 			}
 
+			if err := recalculatePartRanks(tx, &game, challengeID); err != nil {
+				zaphelper.Logger.Error("failed to recalculate part ranks", zap.Error(err), zap.Any("data", p))
+				return fmt.Errorf("database error: %w %w", err, asynq.SkipRetry)
+			}
+
 			if len(solves) == 0 {
 				zaphelper.Logger.Info("no solves to rank", zap.Int64("game_id", p.GameID), zap.Int64("challenge_id", challengeID))
 				continue
@@ -105,4 +110,35 @@ func HandleRecalculateRankForAChallengeTask(ctx context.Context, t *asynq.Task) 
 		zaphelper.Logger.Info("recalculate rank finished", zap.Any("rank_data", p))
 		return nil
 	})
+}
+
+// recalculatePartRanks 重算某题各分段的排名（只给正常参赛队伍排名）
+func recalculatePartRanks(tx *gorm.DB, game *models.Game, challengeID int64) error {
+	var partSolves []models.PartSolve
+	if err := tx.Where("game_id = ? AND challenge_id = ? AND solve_time >= ? AND solve_time <= ?", game.GameID, challengeID, game.StartTime, game.EndTime).
+		Order("solve_time ASC").Preload("Team").Find(&partSolves).Error; err != nil {
+		return err
+	}
+	if len(partSolves) == 0 {
+		return nil
+	}
+
+	nextRank := make(map[string]int32) // part_id -> 下一个名次
+	for idx, ps := range partSolves {
+		if ps.Team.TeamStatus != models.ParticipateApproved {
+			continue
+		}
+		if nextRank[ps.PartID] == 0 {
+			nextRank[ps.PartID] = 1
+		}
+		partSolves[idx].Rank = nextRank[ps.PartID]
+		nextRank[ps.PartID]++
+	}
+
+	for _, ps := range partSolves {
+		if err := tx.Model(&models.PartSolve{}).Where("part_solve_id = ?", ps.PartSolveID).Update("rank", ps.Rank).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }

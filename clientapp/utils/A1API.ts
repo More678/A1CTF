@@ -238,6 +238,42 @@ export interface JudgeConfig {
   flag_template: string;
   judge_script?: string | null;
   judge_type: JudgeType;
+  /** 分段得分题目的分段，保存时由后端从脚本 PARTS 常量读出 */
+  parts?: JudgePart[];
+  /** whole: 按完整解出人数衰减；part: 各段单独衰减 */
+  decay_mode?: "whole" | "part";
+  /** whole: 最先交全得血分；part: 每段单独计算血分 */
+  blood_mode?: "whole" | "part";
+}
+
+export interface JudgePart {
+  id: string;
+  name: string;
+  /** @format double */
+  ratio: number;
+}
+
+export interface JudgePartResult {
+  part_id: string;
+  part_name: string;
+  /** 本队之前已经交过这一段，这次不得分 */
+  duplicate: boolean;
+  solved_parts: number;
+  total_parts: number;
+}
+
+export interface UserPartProgress {
+  challenge_id: number;
+  solved_parts: number;
+}
+
+export interface PartialChallenge {
+  challenge_id: number;
+  challenge_name: string;
+  /** @format float */
+  score: number;
+  solved_parts: number;
+  total_parts: number;
 }
 
 export interface EnvironmentItem {
@@ -274,6 +310,8 @@ export interface AdminTestJudgeScriptPayload {
 
 export interface AdminTestJudgeScriptResult {
   correct: boolean;
+  /** 分段得分题目命中的分段 id */
+  part?: string;
   /** 脚本报错、超时或返回值不是布尔值时的错误信息 */
   error?: string;
   logs: string[];
@@ -424,6 +462,8 @@ export interface UserSimpleGameChallenge {
   visible?: boolean;
   category?: ChallengeCategory;
   belong_stage?: string;
+  /** 分段得分题目的分段数，普通题目不返回 */
+  total_parts?: number;
 }
 
 export interface UserSimpleGameSolvedChallenge {
@@ -664,6 +704,8 @@ export interface TeamScore {
   /** 所属分组名称 */
   group_name?: string | null;
   solved_challenges?: SolvedChallenge[];
+  /** 分段得分题目中已得部分分、但还没交全的题目 */
+  partial_challenges?: PartialChallenge[];
   score_adjustments?: TeamScoreAdjustment[];
 }
 
@@ -2211,6 +2253,8 @@ export class Api<
           data: {
             challenges: UserSimpleGameChallenge[];
             solved_challenges: UserSimpleGameSolvedChallenge[];
+            /** 分段得分题目的进度 */
+            part_progress?: UserPartProgress[];
           };
         },
         void | ErrorMessage
@@ -2355,6 +2399,8 @@ export class Api<
               | "JudgeWA"
               | "JudgeAC"
               | "JudgeTimeout";
+            /** 分段得分题目判对时返回命中的分段和进度 */
+            part_result?: JudgePartResult;
           };
         },
         void | ErrorMessage

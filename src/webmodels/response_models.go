@@ -67,6 +67,14 @@ type UserSimpleGameChallenge struct {
 	Category      models.ChallengeCategory `json:"category"`
 	Visible       bool                     `json:"visible"`
 	BelongStage   *string                  `json:"belong_stage"`
+	// TotalParts 分段得分题目的分段数，普通题目为 0
+	TotalParts int `json:"total_parts,omitempty"`
+}
+
+// UserPartProgress 本队在分段得分题目中已解出的分段数
+type UserPartProgress struct {
+	ChallengeID int64 `json:"challenge_id"`
+	SolvedParts int   `json:"solved_parts"`
 }
 
 type ExposePortInfo struct {
@@ -205,6 +213,15 @@ type TimeLineItemLowCost struct {
 	TimeBase int64   `json:"time_base"`
 }
 
+// TeamPartialSolveItem 分段得分题目中还没交全所有分段的进度
+type TeamPartialSolveItem struct {
+	ChallengeID   int64   `json:"challenge_id"`
+	ChallengeName string  `json:"challenge_name"`
+	Score         float64 `json:"score"`
+	SolvedParts   int     `json:"solved_parts"`
+	TotalParts    int     `json:"total_parts"`
+}
+
 type TeamSolveItem struct {
 	ChallengeID   int64     `json:"challenge_id"`
 	Score         float64   `json:"score"`
@@ -224,20 +241,22 @@ type TeamScoreAdjustmentItem struct {
 }
 
 type TeamScoreItem struct {
-	TeamID           int64                     `json:"team_id"`
-	TeamName         string                    `json:"team_name"`
-	TeamAvatar       *string                   `json:"team_avatar"`
-	TeamSlogan       *string                   `json:"team_slogan"`
-	Members          []TeamMemberInfo          `json:"team_members"`
-	TeamDescription  *string                   `json:"team_description"`
-	Rank             int64                     `json:"rank"`
-	Score            float64                   `json:"score"`
-	Penalty          int64                     `json:"penalty"` // 罚时（秒）
-	GroupID          *int64                    `json:"group_id"`
-	GroupName        *string                   `json:"group_name"`
-	SolvedChallenges []TeamSolveItem           `json:"solved_challenges"`
-	ScoreAdjustments []TeamScoreAdjustmentItem `json:"score_adjustments"`
-	LastSolveTime    int64                     `json:"last_solve_time"`
+	TeamID           int64            `json:"team_id"`
+	TeamName         string           `json:"team_name"`
+	TeamAvatar       *string          `json:"team_avatar"`
+	TeamSlogan       *string          `json:"team_slogan"`
+	Members          []TeamMemberInfo `json:"team_members"`
+	TeamDescription  *string          `json:"team_description"`
+	Rank             int64            `json:"rank"`
+	Score            float64          `json:"score"`
+	Penalty          int64            `json:"penalty"` // 罚时（秒）
+	GroupID          *int64           `json:"group_id"`
+	GroupName        *string          `json:"group_name"`
+	SolvedChallenges []TeamSolveItem  `json:"solved_challenges"`
+	// PartialChallenges 分段得分题目中已得部分分、但还没交全的题目
+	PartialChallenges []TeamPartialSolveItem    `json:"partial_challenges"`
+	ScoreAdjustments  []TeamScoreAdjustmentItem `json:"score_adjustments"`
+	LastSolveTime     int64                     `json:"last_solve_time"`
 }
 
 type CachedGameScoreBoardData struct {
@@ -295,7 +314,9 @@ type AdminGameGroupItem struct {
 }
 
 type AdminTestJudgeScriptResult struct {
-	Correct    bool     `json:"correct"`
+	Correct bool `json:"correct"`
+	// Part 分段题目命中的分段 id
+	Part       string   `json:"part,omitempty"`
 	Error      string   `json:"error,omitempty"`
 	Logs       []string `json:"logs"`
 	DurationMs float64  `json:"duration_ms"`

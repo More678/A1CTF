@@ -171,6 +171,11 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
                             >
                                 {t(`test.result.${resultStatus}`)}
                             </span>
+                            {testResult.part && (
+                                <span className="text-[12px] text-foreground/80" data-testid="judge-script-test-part">
+                                    {t('test.result.part', { part: testResult.part })}
+                                </span>
+                            )}
                             <span className="text-[12px] text-foreground/60">
                                 {t('test.result.duration', { ms: testResult.duration_ms.toFixed(2) })}
                             </span>

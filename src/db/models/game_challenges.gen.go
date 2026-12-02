@@ -74,6 +74,9 @@ type GameChallenge struct {
 	Visible      bool         `gorm:"column:visible" json:"visible"`
 
 	BloodRewardEnabled bool `gorm:"column:enable_blood_reward" json:"enable_blood_reward"`
+
+	// PartScores 分段得分题目各分段的当前分数，普通题目为 nil
+	PartScores PartScores `gorm:"column:part_scores" json:"part_scores,omitempty"`
 	// Challenge Challenge `gorm:"foreignKey:challenge_id;references:challenges.challenge_id"`
 }
 

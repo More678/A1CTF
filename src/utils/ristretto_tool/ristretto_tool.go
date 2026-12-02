@@ -3,6 +3,7 @@ package ristretto_tool
 import (
 	"a1ctf/src/db/models"
 	dbtool "a1ctf/src/utils/db_tool"
+	partscoring "a1ctf/src/utils/part_scoring"
 	"a1ctf/src/webmodels"
 	"errors"
 	"fmt"
@@ -380,19 +381,20 @@ func CalculateGameScoreBoard(gameID int64) (*webmodels.CachedGameScoreBoardData,
 		}
 
 		teamDataMap[team.TeamID] = webmodels.TeamScoreItem{
-			TeamID:           team.TeamID,
-			TeamName:         team.TeamName,
-			TeamAvatar:       team.TeamAvatar,
-			Members:          teamMemberDetail,
-			TeamSlogan:       team.TeamSlogan,
-			TeamDescription:  team.TeamDescription,
-			GroupID:          team.GroupID,
-			GroupName:        groupName,
-			Score:            0,
-			Penalty:          0,
-			SolvedChallenges: make([]webmodels.TeamSolveItem, 0),
-			ScoreAdjustments: make([]webmodels.TeamScoreAdjustmentItem, 0),
-			LastSolveTime:    0,
+			TeamID:            team.TeamID,
+			TeamName:          team.TeamName,
+			TeamAvatar:        team.TeamAvatar,
+			Members:           teamMemberDetail,
+			TeamSlogan:        team.TeamSlogan,
+			TeamDescription:   team.TeamDescription,
+			GroupID:           team.GroupID,
+			GroupName:         groupName,
+			Score:             0,
+			Penalty:           0,
+			SolvedChallenges:  make([]webmodels.TeamSolveItem, 0),
+			PartialChallenges: make([]webmodels.TeamPartialSolveItem, 0),
+			ScoreAdjustments:  make([]webmodels.TeamScoreAdjustmentItem, 0),
+			LastSolveTime:     0,
 		}
 	}
 
@@ -409,11 +411,12 @@ func CalculateGameScoreBoard(gameID int64) (*webmodels.CachedGameScoreBoardData,
 				penalty = int64(solve.SolveTime.Sub(firstTime).Seconds())
 			}
 
-			challengeScore := solve.GameChallenge.CurScore
+			// 分段得分题目的分数来自各段，完整解出记录本身不加分
+			challengeScore := partscoring.SolveBaseScore(&solve.GameChallenge)
 			rewardScore := 0.0
 
 			// 这里计算分数了，处理一下三血
-			if solve.GameChallenge.BloodRewardEnabled && solve.Rank <= 3 {
+			if solve.GameChallenge.BloodRewardEnabled && solve.Rank <= 3 && partscoring.WholeBloodEnabled(&solve.GameChallenge) {
 
 				var rewardReason string
 				// 三血对于的奖励分数比例是否开启
@@ -483,6 +486,11 @@ func CalculateGameScoreBoard(gameID int64) (*webmodels.CachedGameScoreBoardData,
 		}
 	}
 
+	// 分段得分题目：各段分数、分段血分和未交全题目的进度
+	if err := applyPartSolves(&game, teamDataMap); err != nil {
+		return nil, err
+	}
+
 	// 获取并应用分数修正
 	var adjustments []models.ScoreAdjustment
 	if err := dbtool.DB().Where("game_id = ?", gameID).Find(&adjustments).Error; err != nil {
@@ -549,19 +557,20 @@ func CalculateGameScoreBoard(gameID int64) (*webmodels.CachedGameScoreBoardData,
 	for i, teamData := range teamRankings {
 		teamData.Rank = int64(i + 1)
 		tmp := webmodels.TeamScoreItem{
-			TeamID:           teamData.TeamID,
-			TeamName:         teamData.TeamName,
-			TeamAvatar:       teamData.TeamAvatar,
-			TeamSlogan:       teamData.TeamSlogan,
-			TeamDescription:  teamData.TeamDescription,
-			Rank:             teamData.Rank,
-			Score:            teamData.Score,
-			Members:          teamData.Members,
-			Penalty:          teamData.Penalty,
-			SolvedChallenges: teamData.SolvedChallenges,
-			ScoreAdjustments: teamData.ScoreAdjustments,
-			GroupID:          teamData.GroupID,
-			GroupName:        teamData.GroupName,
+			TeamID:            teamData.TeamID,
+			TeamName:          teamData.TeamName,
+			TeamAvatar:        teamData.TeamAvatar,
+			TeamSlogan:        teamData.TeamSlogan,
+			TeamDescription:   teamData.TeamDescription,
+			Rank:              teamData.Rank,
+			Score:             teamData.Score,
+			Members:           teamData.Members,
+			Penalty:           teamData.Penalty,
+			SolvedChallenges:  teamData.SolvedChallenges,
+			PartialChallenges: teamData.PartialChallenges,
+			ScoreAdjustments:  teamData.ScoreAdjustments,
+			GroupID:           teamData.GroupID,
+			GroupName:         teamData.GroupName,
 		}
 		finalScoreBoardMap[teamData.TeamID] = tmp
 		processedTeamRankings = append(processedTeamRankings, tmp)
@@ -574,19 +583,20 @@ func CalculateGameScoreBoard(gameID int64) (*webmodels.CachedGameScoreBoardData,
 	top10Teams := make([]webmodels.TeamScoreItem, 0, min(10, len(teamRankings)))
 	for _, teamData := range teamRankings {
 		top10Teams = append(top10Teams, webmodels.TeamScoreItem{
-			TeamID:           teamData.TeamID,
-			TeamName:         teamData.TeamName,
-			TeamAvatar:       teamData.TeamAvatar,
-			TeamSlogan:       teamData.TeamSlogan,
-			TeamDescription:  teamData.TeamDescription,
-			Rank:             teamData.Rank,
-			Score:            teamData.Score,
-			Members:          teamData.Members,
-			Penalty:          teamData.Penalty,
-			SolvedChallenges: teamData.SolvedChallenges,
-			ScoreAdjustments: teamData.ScoreAdjustments,
-			GroupID:          teamData.GroupID,
-			GroupName:        teamData.GroupName,
+			TeamID:            teamData.TeamID,
+			TeamName:          teamData.TeamName,
+			TeamAvatar:        teamData.TeamAvatar,
+			TeamSlogan:        teamData.TeamSlogan,
+			TeamDescription:   teamData.TeamDescription,
+			Rank:              teamData.Rank,
+			Score:             teamData.Score,
+			Members:           teamData.Members,
+			Penalty:           teamData.Penalty,
+			SolvedChallenges:  teamData.SolvedChallenges,
+			PartialChallenges: teamData.PartialChallenges,
+			ScoreAdjustments:  teamData.ScoreAdjustments,
+			GroupID:           teamData.GroupID,
+			GroupName:         teamData.GroupName,
 		})
 		// 防止队伍数量少于 10报错
 		idx += 1
@@ -886,6 +896,7 @@ func CachedGameSimpleChallenges(gameID int64) ([]webmodels.UserSimpleGameChallen
 				Category:      gc.Challenge.Category,
 				Visible:       gc.Visible,
 				BelongStage:   gc.BelongStage,
+				TotalParts:    partCount(gc.JudgeConfig),
 			})
 		}
 

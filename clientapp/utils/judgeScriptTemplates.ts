@@ -12,6 +12,10 @@ import hashZh from './judgeScriptTemplates/hash.zh.js?raw'
 import hashEn from './judgeScriptTemplates/hash.en.js?raw'
 import regexZh from './judgeScriptTemplates/regex.zh.js?raw'
 import regexEn from './judgeScriptTemplates/regex.en.js?raw'
+import multiFlagZh from './judgeScriptTemplates/multi_flag.zh.js?raw'
+import multiFlagEn from './judgeScriptTemplates/multi_flag.en.js?raw'
+import multiPartZh from './judgeScriptTemplates/multi_part.zh.js?raw'
+import multiPartEn from './judgeScriptTemplates/multi_part.en.js?raw'
 
 export type JudgeScriptTemplateId =
     | 'static'
@@ -20,6 +24,8 @@ export type JudgeScriptTemplateId =
     | 'numeric_tolerance'
     | 'hash'
     | 'regex'
+    | 'multi_flag'
+    | 'multi_part'
 
 const templates: Record<JudgeScriptTemplateId, { zh: string, en: string }> = {
     static: { zh: staticZh, en: staticEn },
@@ -28,6 +34,8 @@ const templates: Record<JudgeScriptTemplateId, { zh: string, en: string }> = {
     numeric_tolerance: { zh: numericToleranceZh, en: numericToleranceEn },
     hash: { zh: hashZh, en: hashEn },
     regex: { zh: regexZh, en: regexEn },
+    multi_flag: { zh: multiFlagZh, en: multiFlagEn },
+    multi_part: { zh: multiPartZh, en: multiPartEn },
 }
 
 export const JUDGE_SCRIPT_TEMPLATE_IDS = Object.keys(templates) as JudgeScriptTemplateId[]

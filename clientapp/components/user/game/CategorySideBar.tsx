@@ -131,6 +131,8 @@ export function CategorySidebar({
                                 solved: response.data.solved_challenges?.some(obj => obj.challenge_id == challenge.challenge_id) ?? false,
                                 solve_count: challenge.solve_count ?? 0,
                                 cur_score: challenge.cur_score ?? 0,
+                                solved_parts: response.data.part_progress?.find(obj => obj.challenge_id == challenge.challenge_id)?.solved_parts ?? 0,
+                                total_parts: challenge.total_parts ?? 0,
                             }
                         }))
                     });

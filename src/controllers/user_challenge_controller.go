@@ -10,8 +10,10 @@ import (
 	"a1ctf/src/webmodels"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/bytedance/sonic"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
@@ -64,11 +66,26 @@ func UserGetGameChallenges(c *gin.Context) {
 			})
 		}
 
+		// 分段得分题目的进度
+		partProgress := make([]webmodels.UserPartProgress, 0)
+		if err := dbtool.DB().Model(&models.PartSolve{}).
+			Select("challenge_id, COUNT(*) AS solved_parts").
+			Where("game_id = ? AND team_id = ?", game.GameID, team.TeamID).
+			Group("challenge_id").
+			Scan(&partProgress).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, webmodels.ErrorMessage{
+				Code:    500,
+				Message: i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FailedToLoadSolves"}),
+			})
+			return
+		}
+
 		c.JSON(http.StatusOK, gin.H{
 			"code": 200,
 			"data": gin.H{
 				"challenges":        simpleGameChallenges,
 				"solved_challenges": solved_challenges,
+				"part_progress":     partProgress,
 			},
 		})
 	}
@@ -395,11 +412,20 @@ func UserGameGetJudgeResult(c *gin.Context) {
 		return
 	}
 
+	data := gin.H{
+		"judge_id":     judge.JudgeID,
+		"judge_status": judge.JudgeStatus,
+	}
+	// 分段得分题目：返回命中的分段和进度
+	if judge.JudgeStatus == models.JudgeAC && strings.HasPrefix(judge.JudgeResult, "{") {
+		var partResult models.JudgePartResult
+		if err := sonic.UnmarshalString(judge.JudgeResult, &partResult); err == nil && partResult.PartID != "" {
+			data["part_result"] = partResult
+		}
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"code": 200,
-		"data": gin.H{
-			"judge_id":     judge.JudgeID,
-			"judge_status": judge.JudgeStatus,
-		},
+		"data": data,
 	})
 }

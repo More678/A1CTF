@@ -22,7 +22,9 @@
         "hmac_team": "HMAC 队伍 flag（team_hash）",
         "numeric_tolerance": "数值容差",
         "hash": "哈希比较（md5 / sha256）",
-        "regex": "正则匹配"
+        "regex": "正则匹配",
+        "multi_flag": "多个 flag 均得分",
+        "multi_part": "多个 flag 分段得分"
     },
     "test": {
         "title": "测试运行",
@@ -43,7 +45,8 @@
             "error": "评测错误",
             "duration": "耗时 {{ms}} ms",
             "logs": "console 输出",
-            "no_logs": "没有输出"
+            "no_logs": "没有输出",
+            "part": "命中分段：{{part}}"
         },
         "empty_script": "请先编写评测脚本"
     }
