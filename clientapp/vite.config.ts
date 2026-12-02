@@ -29,7 +29,8 @@ export default defineConfig({
     devSourcemap: true,
   },
   plugins: [
-    oxlintPlugin(),
+    // 评测脚本模板是给出题人插入的独立脚本，judge 函数由后端调用，不参与前端 lint
+    oxlintPlugin({ ignorePattern: 'utils/judgeScriptTemplates/**' }),
     tailwindcss(),
     devtoolsJson(),
     reactRouter(),

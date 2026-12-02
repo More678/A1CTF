@@ -1,0 +1,50 @@
+{
+    "mode": {
+        "label": "Judge mode",
+        "placeholder": "Select a judge mode",
+        "description": "Text match: the submission must equal the flag exactly. Script match: a JS script you write decides.",
+        "text": "Text match",
+        "script": "Script match"
+    },
+    "editor": {
+        "label": "Judge script",
+        "placeholder": "Write your judge script here",
+        "description": "The script must define judge(ctx) and return a boolean: true = correct, false = wrong. A timeout (1 second), a thrown exception or a non-boolean result is recorded as a judge error. See the template comments for available fields and helpers.",
+        "insert_template": "Insert template",
+        "replace_title": "Replace current script",
+        "replace_description": "Inserting a template replaces the script in the editor. Continue?",
+        "confirm": "Replace",
+        "cancel": "Cancel"
+    },
+    "templates": {
+        "static": "Static flag (ignore case and whitespace)",
+        "attachment_pool": "Attachment pool",
+        "hmac_team": "HMAC team flag (team_hash)",
+        "numeric_tolerance": "Numeric tolerance",
+        "hash": "Hash comparison (md5 / sha256)",
+        "regex": "Regex match"
+    },
+    "test": {
+        "title": "Test run",
+        "description": "Runs the script with the sample input below. Only the result is returned; no submission is recorded.",
+        "run": "Run",
+        "running": "Running...",
+        "fields": {
+            "flag": "Submission (flag)",
+            "team_flag": "Team flag (team_flag)",
+            "flag_template": "Flag template (flag_template)",
+            "pool_flag": "Pool flag (pool_flag)",
+            "team_hash": "Team hash (team_hash)",
+            "team_name": "Team name (team_name)"
+        },
+        "result": {
+            "ac": "Correct",
+            "wa": "Wrong",
+            "error": "Judge error",
+            "duration": "{{ms}} ms",
+            "logs": "console output",
+            "no_logs": "No output"
+        },
+        "empty_script": "Write a judge script first"
+    }
+}

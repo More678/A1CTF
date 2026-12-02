@@ -26,10 +26,9 @@ import { Button } from "../ui/button";
 
 import { Bitcoin, CircleArrowLeft, Cloud, FileCode, Github, PlusCircle, Save, ScanBarcode, ShieldCheck, TableProperties, Trash2, Upload } from "lucide-react"
 
-import CodeEditor from '@uiw/react-textarea-code-editor';
+import { JudgeScriptEditor } from 'components/admin/judge/JudgeScriptEditor';
 
 import { Binary, Bot, Bug, FileSearch, GlobeLock, HardDrive, MessageSquareLock, Radar, Smartphone, SquareCode } from "lucide-react"
-import { useState } from "react";
 import { MacScrollbar } from "mac-scrollbar";
 import { AdminChallengeConfig } from "utils/A1API";
 import { api } from "utils/ApiHelper";
@@ -643,7 +642,8 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
         name: "attachments",
     });
 
-    const [showScript, setShowScript] = useState(false);
+    const judgeType = useWatch({ control: form.control, name: "judge_config.judge_type" });
+    const flagTemplate = useWatch({ control: form.control, name: "judge_config.flag_template" });
 
     const flagType = useWatch({ control: form.control, name: "flag_type" });
     const { update: updateChallenge, dialog: poolConfirmDialog } = usePoolAwareChallengeUpdate();
@@ -773,14 +773,7 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                                                 <div className="flex-1" />
                                                 <FormMessage className="text-[14px]" />
                                             </div>
-                                            <Select onValueChange={(e) => {
-                                                field.onChange(e)
-                                                if (e === "SCRIPT") {
-                                                    setShowScript(true);
-                                                } else {
-                                                    setShowScript(false);
-                                                }
-                                            }} defaultValue={field.value}>
+                                            <Select onValueChange={field.onChange} defaultValue={field.value}>
                                                 <FormControl>
                                                     <SelectTrigger>
                                                         <SelectValue placeholder={t("form.judge.description")} />
@@ -793,7 +786,7 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                                                             <span className="text-[12px] font-bold">{t("form.judge.text")}</span>
                                                         </div>
                                                     </SelectItem>
-                                                    <SelectItem value="SCRIPT" disabled>
+                                                    <SelectItem value="SCRIPT">
                                                         <div className="w-full flex gap-2 items-center h-[25px]">
                                                             <FileCode />
                                                             <span className="text-[12px] font-bold">{t("form.judge.script.name")}</span>
@@ -833,39 +826,26 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                                 </FormItem>
                             )}
                         />
-                        {showScript ? (
+                        {judgeType === "SCRIPT" && (
                             <FormField
                                 control={form.control}
                                 name="judge_config.judge_script"
                                 render={({ field }) => (
                                     <FormItem>
-                                        <div className="flex items-center h-[20px]">
-                                            <FormLabel>{t("form.judge.script.label")}</FormLabel>
-                                            <div className="flex-1" />
-                                            <FormMessage className="text-[14px]" />
-                                        </div>
                                         <FormControl>
-                                            <CodeEditor
+                                            <JudgeScriptEditor
                                                 value={field.value}
-                                                language="js"
-                                                placeholder={t("form.judge.script.placeholder")}
-                                                onChange={(evn) => field.onChange(evn.target.value)}
-                                                padding={15}
-                                                style={{
-                                                    // backgroundColor: "#f5f5f5",
-                                                    minHeight: 200,
-                                                    borderRadius: 5,
-                                                    // fontFamily: 'ui-monospace,SFMono-Regular,SF Mono,Consolas,Liberation Mono,Menlo,monospace',
-                                                }}
+                                                onChange={field.onChange}
+                                                flagTemplate={flagTemplate}
+                                                challengeId={challenge_info?.challenge_id ?? undefined}
                                             />
                                         </FormControl>
-                                        <FormDescription>
-                                            {t("form.judge.script.description")}
-                                        </FormDescription>
+                                        <FormMessage className="text-[14px]" />
                                     </FormItem>
                                 )}
                             />
-                        ) : (
+                        )}
+                        {(
                             <>
                                 <FormField
                                     control={form.control}

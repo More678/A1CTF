@@ -254,6 +254,32 @@ export interface AdminChallengeSimpleInfo {
   create_time: string;
 }
 
+export interface JudgeScriptTestContext {
+  flag?: string;
+  team_flag?: string;
+  flag_template?: string;
+  pool_flag?: string;
+  team_id?: number;
+  team_name?: string;
+  team_hash?: string;
+  game_id?: number;
+  challenge_id?: number;
+  submitter_id?: string;
+}
+
+export interface AdminTestJudgeScriptPayload {
+  script: string;
+  ctx: JudgeScriptTestContext;
+}
+
+export interface AdminTestJudgeScriptResult {
+  correct: boolean;
+  /** 脚本报错、超时或返回值不是布尔值时的错误信息 */
+  error?: string;
+  logs: string[];
+  duration_ms: number;
+}
+
 export interface AdminChallengeConfig {
   attachments?: Attachment[];
   category: ChallengeCategory;
@@ -2810,6 +2836,33 @@ export class Api<
       >({
         path: `/api/admin/team/hash/${teamHash}`,
         method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description 用模拟输入运行评测脚本，不写入任何评测记录
+     *
+     * @tags admin
+     * @name TestJudgeScript
+     * @summary Test run a judge script
+     * @request POST:/api/admin/challenge/judge-script/test
+     */
+    testJudgeScript: (
+      data: AdminTestJudgeScriptPayload,
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          code: number;
+          data: AdminTestJudgeScriptResult;
+        },
+        ErrorMessage
+      >({
+        path: `/api/admin/challenge/judge-script/test`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
         format: "json",
         ...params,
       }),

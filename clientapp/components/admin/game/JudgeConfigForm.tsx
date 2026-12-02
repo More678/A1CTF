@@ -11,7 +11,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from 'components/ui/select';
 import { Switch } from 'components/ui/switch';
 import { useFieldArray, useWatch } from 'react-hook-form';
-import CodeEditor from '@uiw/react-textarea-code-editor';
+import { JudgeScriptEditor } from 'components/admin/judge/JudgeScriptEditor';
 import dayjs from 'dayjs';
 import { ScanBarcode, FileCode, ClockArrowUp, PlusCircle, Trash2, AppWindowMac, PencilRulerIcon, X, CalendarClock } from 'lucide-react';
 import { DateTimePicker24h } from 'components/ui/data-time-picker';
@@ -34,11 +34,12 @@ interface JudgeConfigFormProps {
  */
 export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
     const { t } = useTranslation("challenge_manage")
+    const { t: tScript } = useTranslation('judge_script');
 
     // 根据评测类型动态渲染 flag / script 输入框
-    const attachType = useWatch({
+    const [judgeType, flagTemplate, challengeId] = useWatch({
         control,
-        name: `judge_config.judge_type`,
+        name: [`judge_config.judge_type`, `judge_config.flag_template`, `challenge_id`],
     });
 
     // Hints 动态字段
@@ -69,7 +70,7 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                 render={({ field }) => (
                     <FormItem className="select-none">
                         <div className="flex items-center h-[20px]">
-                            <FormLabel>评测模式</FormLabel>
+                            <FormLabel>{tScript('mode.label')}</FormLabel>
                             <div className="flex-1" />
                             <FormMessage className="text-[14px]" />
                         </div>
@@ -80,25 +81,25 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                             >
 
                                 <SelectTrigger>
-                                    <SelectValue placeholder="选择一个评测模式" />
+                                    <SelectValue placeholder={tScript('mode.placeholder')} />
                                 </SelectTrigger>
                                 <SelectContent className="w-full flex">
                                     <SelectItem value="DYNAMIC">
                                         <div className="w-full flex gap-2 items-center h-[25px]">
                                             <ScanBarcode />
-                                            <span className="text-[12px] font-bold">文字匹配</span>
+                                            <span className="text-[12px] font-bold">{tScript('mode.text')}</span>
                                         </div>
                                     </SelectItem>
-                                    <SelectItem value="SCRIPT" disabled>
+                                    <SelectItem value="SCRIPT">
                                         <div className="w-full flex gap-2 items-center h-[25px]">
                                             <FileCode />
-                                            <span className="text-[12px] font-bold">脚本匹配</span>
+                                            <span className="text-[12px] font-bold">{tScript('mode.script')}</span>
                                         </div>
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
                         </FormControl>
-                        <FormDescription>请选择一个类别</FormDescription>
+                        <FormDescription>{tScript('mode.description')}</FormDescription>
                     </FormItem>
                 )}
             />
@@ -119,38 +120,29 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                 )}
             />
 
-            {/* 根据评测模式渲染不同输入 */}
-            {attachType === 'SCRIPT' ? (
+            {/* 脚本匹配模式下显示评测脚本编辑器 */}
+            {judgeType === 'SCRIPT' && (
                 <FormField
                     control={form.control}
                     name={`judge_config.judge_script`}
                     render={({ field }) => (
                         <FormItem className="select-none">
-                            <div className="flex items-center h-[20px]">
-                                <FormLabel>评测脚本</FormLabel>
-                                <div className="flex-1" />
-                                <FormMessage className="text-[14px]" />
-                            </div>
                             <FormControl>
-                                <CodeEditor
+                                <JudgeScriptEditor
                                     value={field.value}
-                                    language="js"
-                                    placeholder="在这里输入你的评测脚本"
-                                    onChange={(evn) => field.onChange(evn.target.value)}
-                                    padding={15}
-                                    style={{
-                                        minHeight: 200,
-                                        borderRadius: 5,
-                                    }}
+                                    onChange={field.onChange}
+                                    flagTemplate={flagTemplate}
+                                    challengeId={challengeId}
                                 />
                             </FormControl>
-                            <FormDescription>
-                                如果你选择了动态评测, 你需要提供一份符合格式要求的评测脚本
-                            </FormDescription>
+                            <FormMessage className="text-[14px]" />
                         </FormItem>
                     )}
                 />
-            ) : (
+            )}
+
+            {/* flag 模板：动态 flag 生成和文字匹配都会用到，脚本里也能通过 ctx.flag_template 读取 */}
+            {(
                 <FormField
                     control={form.control}
                     name={`judge_config.flag_template`}

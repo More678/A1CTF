@@ -228,3 +228,22 @@ type ForgetPasswordSendMailPayload struct {
 type UserGetGroupInviteCodeGroupPayload struct {
 	InviteCode string `json:"invite_code" binding:"required,uuid4"`
 }
+
+// JudgeScriptTestContext 测试运行评测脚本时传入的模拟 ctx
+type JudgeScriptTestContext struct {
+	Flag         string `json:"flag"`
+	TeamFlag     string `json:"team_flag"`
+	FlagTemplate string `json:"flag_template"`
+	PoolFlag     string `json:"pool_flag"`
+	TeamID       int64  `json:"team_id"`
+	TeamName     string `json:"team_name"`
+	TeamHash     string `json:"team_hash"`
+	GameID       int64  `json:"game_id"`
+	ChallengeID  int64  `json:"challenge_id"`
+	SubmitterID  string `json:"submitter_id"`
+}
+
+type AdminTestJudgeScriptPayload struct {
+	Script  string                 `json:"script" binding:"required"`
+	Context JudgeScriptTestContext `json:"ctx"`
+}

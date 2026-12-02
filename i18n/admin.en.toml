@@ -630,3 +630,15 @@ other = "The imported files are too large or too many"
 [AttachmentPoolInvalidArchive]
 description = "Failed to parse archive (zip only; manifest.json must be {\"file name\": \"flag\"}; file names must be unique)"
 other = "Failed to parse archive (zip only; manifest.json must be {\"file name\": \"flag\"}; file names must be unique)"
+
+[JudgeScriptRequired]
+description = "A judge script is required in script match mode"
+other = "A judge script is required in script match mode"
+
+[InvalidJudgeScript]
+description = "Invalid judge script"
+other = "Invalid judge script"
+
+[InvalidJudgeType]
+description = "Unknown judge mode"
+other = "Unknown judge mode"

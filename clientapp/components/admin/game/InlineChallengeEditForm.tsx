@@ -28,7 +28,6 @@ import { Bitcoin, Cloud, FileCode, Github, PlusCircle, Save, ScanBarcode, Shield
 
 
 import { Binary, Bot, Bug, FileSearch, GlobeLock, HardDrive, MessageSquareLock, Radar, Smartphone, SquareCode } from "lucide-react"
-import { useState } from "react";
 import { AdminChallengeConfig } from "utils/A1API";
 import { api } from "utils/ApiHelper";
 import { toast } from 'react-toastify/unstyled';
@@ -37,6 +36,7 @@ import { Switch } from "components/ui/switch";
 import LazyThemedEditor from "components/modules/LazyThemedEditor";
 import useSWR from "swr";
 import { useTranslation } from "react-i18next";
+import { JudgeScriptEditor } from "components/admin/judge/JudgeScriptEditor";
 import { AttachmentPoolEditor, onAttachTypeChange, onFlagTypeChange, refinePoolForm, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
 
 interface ContainerFormProps {
@@ -646,7 +646,8 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
         name: "attachments",
     });
 
-    const [_showScript, setShowScript] = useState(false);
+    const judgeType = useWatch({ control: form.control, name: "judge_config.judge_type" });
+    const flagTemplate = useWatch({ control: form.control, name: "judge_config.flag_template" });
 
     const flagType = useWatch({ control: form.control, name: "flag_type" });
     const { update: updateChallenge, dialog: poolConfirmDialog } = usePoolAwareChallengeUpdate();
@@ -753,14 +754,7 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
                                         <div className="flex-1" />
                                         <FormMessage className="text-[14px]" />
                                     </div>
-                                    <Select onValueChange={(e) => {
-                                        field.onChange(e)
-                                        if (e === "SCRIPT") {
-                                            setShowScript(true);
-                                        } else {
-                                            setShowScript(false);
-                                        }
-                                    }} defaultValue={field.value}>
+                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
                                         <FormControl>
                                             <SelectTrigger>
                                                 <SelectValue placeholder="选择一个评测模式" />
@@ -773,7 +767,7 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
                                                     <span className="text-[12px] font-bold">文字匹配</span>
                                                 </div>
                                             </SelectItem>
-                                            <SelectItem value="SCRIPT" disabled>
+                                            <SelectItem value="SCRIPT">
                                                 <div className="w-full flex gap-2 items-center h-[25px]">
                                                     <FileCode />
                                                     <span className="text-[12px] font-bold">脚本匹配</span>
@@ -813,6 +807,25 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
                         </FormItem>
                     )}
                 />
+                {judgeType === "SCRIPT" && (
+                    <FormField
+                        control={form.control}
+                        name="judge_config.judge_script"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormControl>
+                                    <JudgeScriptEditor
+                                        value={field.value}
+                                        onChange={field.onChange}
+                                        flagTemplate={flagTemplate}
+                                        challengeId={challengeInfo?.challenge_id ?? undefined}
+                                    />
+                                </FormControl>
+                                <FormMessage className="text-[14px]" />
+                            </FormItem>
+                        )}
+                    />
+                )}
                 <FormField
                     control={form.control}
                     name="flag_type"

@@ -149,6 +149,14 @@ func AdminCreateChallenge(c *gin.Context) {
 		return
 	}
 
+	if msg := validateJudgeScript(c, payload.JudgeConfig); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"code":    400,
+			"message": msg,
+		})
+		return
+	}
+
 	payload.CreateTime = time.Now().UTC()
 	payload.ChallengeID = nil
 
@@ -262,6 +270,14 @@ func AdminUpdateChallenge(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    400,
 			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: err.Error()}),
+		})
+		return
+	}
+
+	if msg := validateJudgeScript(c, payload.JudgeConfig); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"code":    400,
+			"message": msg,
 		})
 		return
 	}

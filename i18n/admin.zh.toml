@@ -630,3 +630,15 @@ other = "导入的文件过大或数量过多"
 [AttachmentPoolInvalidArchive]
 description = "无法解析压缩包（仅支持 zip，manifest.json 需为 {\"文件名\": \"flag\"}，且文件名不能重复）"
 other = "无法解析压缩包（仅支持 zip，manifest.json 需为 {\"文件名\": \"flag\"}，且文件名不能重复）"
+
+[JudgeScriptRequired]
+description = "脚本匹配模式必须填写评测脚本"
+other = "脚本匹配模式必须填写评测脚本"
+
+[InvalidJudgeScript]
+description = "评测脚本无效"
+other = "评测脚本无效"
+
+[InvalidJudgeType]
+description = "未知的评测模式"
+other = "未知的评测模式"

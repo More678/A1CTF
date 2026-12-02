@@ -409,6 +409,29 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserRegister'
+  /api/admin/challenge/judge-script/test:
+    post:
+      tags: [admin]
+      operationId: testJudgeScript
+      summary: Test run a judge script
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminTestJudgeScriptPayload'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer }
+                  data:
+                    $ref: '#/components/schemas/AdminTestJudgeScriptResult'
+                required: [code, data]
   /api/admin/challenge/create:
     post:
       tags: [admin]
@@ -4330,6 +4353,39 @@ components:
         - description
         - category
         - create_time
+    JudgeScriptTestContext:
+      type: object
+      properties:
+        flag: { type: string }
+        team_flag: { type: string }
+        flag_template: { type: string }
+        pool_flag: { type: string }
+        team_id: { type: integer }
+        team_name: { type: string }
+        team_hash: { type: string }
+        game_id: { type: integer }
+        challenge_id: { type: integer }
+        submitter_id: { type: string }
+    AdminTestJudgeScriptPayload:
+      type: object
+      properties:
+        script:
+          type: string
+        ctx:
+          $ref: '#/components/schemas/JudgeScriptTestContext'
+      required:
+        - script
+        - ctx
+    AdminTestJudgeScriptResult:
+      type: object
+      properties:
+        correct: { type: boolean }
+        error: { type: string }
+        logs:
+          type: array
+          items: { type: string }
+        duration_ms: { type: number }
+      required: [correct, logs, duration_ms]
     AdminChallengeConfig:
       type: object
       properties:

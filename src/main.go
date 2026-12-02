@@ -349,6 +349,7 @@ func main() {
 			challengeGroup.POST("/list", controllers.AdminListChallenges)
 
 			challengeGroup.POST("/create", controllers.AdminCreateChallenge)
+			challengeGroup.POST("/judge-script/test", controllers.AdminTestJudgeScript)
 			challengeGroup.DELETE("/:challenge_id", controllers.AdminDeleteChallenge)
 			challengeGroup.GET("/:challenge_id", controllers.AdminGetChallenge)
 			challengeGroup.PUT("/:challenge_id", controllers.AdminUpdateChallenge)

@@ -293,3 +293,10 @@ type AdminGameGroupItem struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
+
+type AdminTestJudgeScriptResult struct {
+	Correct    bool     `json:"correct"`
+	Error      string   `json:"error,omitempty"`
+	Logs       []string `json:"logs"`
+	DurationMs float64  `json:"duration_ms"`
+}
