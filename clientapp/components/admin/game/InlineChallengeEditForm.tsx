@@ -372,27 +372,27 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                                 <SelectContent className="w-full flex">
                                     <SelectContent className="w-full flex">
                                         <SelectItem value="STATICFILE">
-                                            <div className="w-full flex gap-2 items-center h-[25px]">
-                                                <ScanBarcode />
-                                                <span className="text-[12px] font-bold">静态附件</span>
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <ScanBarcode size={21} />
+                                                <span className="text-[14px] font-bold">静态附件</span>
                                             </div>
                                         </SelectItem>
                                         <SelectItem value="DYNAMICFILE" disabled>
-                                            <div className="w-full flex gap-2 items-center h-[25px]">
-                                                <FileCode />
-                                                <span className="text-[12px] font-bold">动态附件</span>
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <FileCode size={21} />
+                                                <span className="text-[14px] font-bold">动态附件</span>
                                             </div>
                                         </SelectItem>
                                         <SelectItem value="REMOTEFILE">
-                                            <div className="w-full flex gap-2 items-center h-[25px]">
-                                                <Cloud />
-                                                <span className="text-[12px] font-bold">远程附件</span>
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <Cloud size={21} />
+                                                <span className="text-[14px] font-bold">远程附件</span>
                                             </div>
                                         </SelectItem>
                                         <SelectItem value="ATTACHMENTPOOR">
-                                            <div className="w-full flex gap-2 items-center h-[25px]">
-                                                <TableProperties />
-                                                <span className="text-[12px] font-bold">附件池</span>
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <TableProperties size={21} />
+                                                <span className="text-[14px] font-bold">附件池</span>
                                             </div>
                                         </SelectItem>
                                     </SelectContent>
@@ -762,15 +762,15 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
                                         </FormControl>
                                         <SelectContent className="w-full flex">
                                             <SelectItem value="DYNAMIC">
-                                                <div className="w-full flex gap-2 items-center h-[25px]">
-                                                    <ScanBarcode />
-                                                    <span className="text-[12px] font-bold">文字匹配</span>
+                                                <div className="w-full flex gap-2 items-center h-[30px]">
+                                                    <ScanBarcode size={21} />
+                                                    <span className="text-[14px] font-bold">文字匹配</span>
                                                 </div>
                                             </SelectItem>
                                             <SelectItem value="SCRIPT">
-                                                <div className="w-full flex gap-2 items-center h-[25px]">
-                                                    <FileCode />
-                                                    <span className="text-[12px] font-bold">脚本匹配</span>
+                                                <div className="w-full flex gap-2 items-center h-[30px]">
+                                                    <FileCode size={21} />
+                                                    <span className="text-[14px] font-bold">脚本匹配</span>
                                                 </div>
                                             </SelectItem>
                                         </SelectContent>
@@ -807,25 +807,6 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
                         </FormItem>
                     )}
                 />
-                {judgeType === "SCRIPT" && (
-                    <FormField
-                        control={form.control}
-                        name="judge_config.judge_script"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormControl>
-                                    <JudgeScriptEditor
-                                        value={field.value}
-                                        onChange={field.onChange}
-                                        flagTemplate={flagTemplate}
-                                        challengeId={challengeInfo?.challenge_id ?? undefined}
-                                    />
-                                </FormControl>
-                                <FormMessage className="text-[14px]" />
-                            </FormItem>
-                        )}
-                    />
-                )}
                 <FormField
                     control={form.control}
                     name="flag_type"
@@ -866,6 +847,25 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
                         </FormItem>
                     )}
                 />
+
+                {judgeType === "SCRIPT" && (
+                    <FormField
+                        control={form.control}
+                        name="judge_config.judge_script"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormControl>
+                                    <JudgeScriptEditor
+                                        value={field.value}
+                                        onChange={field.onChange}
+                                        flagTemplate={flagTemplate}
+                                        challengeId={challengeInfo?.challenge_id ?? undefined}
+                                    />
+                                </FormControl>
+                            </FormItem>
+                        )}
+                    />
+                )}
 
                 <div className="grid grid-cols-3 gap-4 mt-4">
                     <FormField

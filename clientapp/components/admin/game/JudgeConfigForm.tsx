@@ -85,15 +85,15 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                                 </SelectTrigger>
                                 <SelectContent className="w-full flex">
                                     <SelectItem value="DYNAMIC">
-                                        <div className="w-full flex gap-2 items-center h-[25px]">
-                                            <ScanBarcode />
-                                            <span className="text-[12px] font-bold">{tScript('mode.text')}</span>
+                                        <div className="w-full flex gap-2 items-center h-[30px]">
+                                            <ScanBarcode size={21} />
+                                            <span className="text-[14px] font-bold">{tScript('mode.text')}</span>
                                         </div>
                                     </SelectItem>
                                     <SelectItem value="SCRIPT">
-                                        <div className="w-full flex gap-2 items-center h-[25px]">
-                                            <FileCode />
-                                            <span className="text-[12px] font-bold">{tScript('mode.script')}</span>
+                                        <div className="w-full flex gap-2 items-center h-[30px]">
+                                            <FileCode size={21} />
+                                            <span className="text-[14px] font-bold">{tScript('mode.script')}</span>
                                         </div>
                                     </SelectItem>
                                 </SelectContent>
@@ -121,25 +121,6 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
             />
 
             {/* 脚本匹配模式下显示评测脚本编辑器 */}
-            {judgeType === 'SCRIPT' && (
-                <FormField
-                    control={form.control}
-                    name={`judge_config.judge_script`}
-                    render={({ field }) => (
-                        <FormItem className="select-none">
-                            <FormControl>
-                                <JudgeScriptEditor
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    flagTemplate={flagTemplate}
-                                    challengeId={challengeId}
-                                />
-                            </FormControl>
-                            <FormMessage className="text-[14px]" />
-                        </FormItem>
-                    )}
-                />
-            )}
 
             {/* flag 模板：动态 flag 生成和文字匹配都会用到，脚本里也能通过 ctx.flag_template 读取 */}
             {(
@@ -171,6 +152,24 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                 />
             )}
 
+            {judgeType === 'SCRIPT' && (
+                <FormField
+                    control={form.control}
+                    name={`judge_config.judge_script`}
+                    render={({ field }) => (
+                        <FormItem className="select-none">
+                            <FormControl>
+                                <JudgeScriptEditor
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    flagTemplate={flagTemplate}
+                                    challengeId={challengeId}
+                                />
+                            </FormControl>
+                        </FormItem>
+                    )}
+                />
+            )}
             {/* 所属阶段 */}
             {/* <FormField
                 control={form.control}

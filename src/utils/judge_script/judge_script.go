@@ -113,7 +113,9 @@ func (c Context) toJSObject() map[string]interface{} {
 type Result struct {
 	Correct bool
 	// Part 分段题目命中的分段 id，普通题目为空
-	Part     string
+	Part string
+	// Meta 脚本声明的分段配置
+	Meta     Meta
 	Logs     []string
 	Duration time.Duration
 }
@@ -309,6 +311,7 @@ func Run(script string, ctx Context, timeout time.Duration) (Result, error) {
 
 	result.Duration = time.Since(start)
 	result.Logs = *logs
+	result.Meta = meta
 	if err != nil {
 		return result, err
 	}

@@ -77,6 +77,9 @@ func AdminTestJudgeScript(c *gin.Context) {
 		Part:       result.Part,
 		Logs:       result.Logs,
 		DurationMs: float64(result.Duration.Microseconds()) / 1000,
+		Parts:      result.Meta.Parts,
+		DecayMode:  result.Meta.DecayMode,
+		BloodMode:  result.Meta.BloodMode,
 	}
 	if data.Logs == nil {
 		data.Logs = make([]string, 0)

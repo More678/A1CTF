@@ -9,7 +9,7 @@
     "editor": {
         "label": "评测脚本",
         "placeholder": "在这里输入你的评测脚本",
-        "description": "脚本必须定义 judge(ctx) 函数并返回布尔值：true 判对，false 判错。超时（1 秒）、抛异常或返回非布尔值都会记为评测错误。可用参数和工具函数见模板里的注释。",
+        "description": "脚本必须定义 judge(ctx) 函数：普通题目返回布尔值（true 判对，false 判错）；声明了 PARTS 的分段题目返回命中的分段 id 或 false。超时（1 秒）、抛异常或返回值不合法都会记为评测错误。可用参数和工具函数见模板里的注释。",
         "insert_template": "插入模板",
         "replace_title": "覆盖当前脚本",
         "replace_description": "插入模板会覆盖编辑器中现有的脚本，确定继续吗？",
@@ -49,5 +49,25 @@
             "part": "命中分段：{{part}}"
         },
         "empty_script": "请先编写评测脚本"
+    },
+    "template_desc": {
+        "static": "与固定 flag 比较，忽略大小写和首尾空白",
+        "attachment_pool": "与本队分到的附件池 flag 比较",
+        "hmac_team": "按 team_hash 计算每队不同的 flag",
+        "numeric_tolerance": "数值答案，允许一定误差",
+        "hash": "只保存 flag 的哈希值",
+        "regex": "用正则表达式匹配提交内容",
+        "multi_flag": "多个 flag 任一正确即得满分",
+        "multi_part": "每段 flag 按占比分别得分"
+    },
+    "parts": {
+        "title": "分段配置（{{count}} 段）",
+        "decay": "衰减",
+        "blood": "血分",
+        "decay_whole": "按完整解出队伍数",
+        "decay_part": "各段单独衰减",
+        "blood_whole": "最先交全所有分段",
+        "blood_part": "每段单独计算",
+        "none": "未声明 PARTS，按普通题目计分"
     }
 }

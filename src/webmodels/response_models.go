@@ -2,6 +2,7 @@ package webmodels
 
 import (
 	"a1ctf/src/db/models"
+	judgescript "a1ctf/src/utils/judge_script"
 	"time"
 )
 
@@ -316,8 +317,12 @@ type AdminGameGroupItem struct {
 type AdminTestJudgeScriptResult struct {
 	Correct bool `json:"correct"`
 	// Part 分段题目命中的分段 id
-	Part       string   `json:"part,omitempty"`
-	Error      string   `json:"error,omitempty"`
-	Logs       []string `json:"logs"`
-	DurationMs float64  `json:"duration_ms"`
+	Part  string `json:"part,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Parts / DecayMode / BloodMode 脚本声明的分段配置，普通题目为空
+	Parts      []judgescript.Part `json:"parts,omitempty"`
+	DecayMode  string             `json:"decay_mode,omitempty"`
+	BloodMode  string             `json:"blood_mode,omitempty"`
+	Logs       []string           `json:"logs"`
+	DurationMs float64            `json:"duration_ms"`
 }

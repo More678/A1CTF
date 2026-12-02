@@ -4442,6 +4442,12 @@ components:
           type: array
           items: { type: string }
         duration_ms: { type: number }
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/JudgePart'
+        decay_mode: { type: string }
+        blood_mode: { type: string }
       required: [correct, logs, duration_ms]
     AdminChallengeConfig:
       type: object

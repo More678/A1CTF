@@ -9,7 +9,7 @@
     "editor": {
         "label": "Judge script",
         "placeholder": "Write your judge script here",
-        "description": "The script must define judge(ctx) and return a boolean: true = correct, false = wrong. A timeout (1 second), a thrown exception or a non-boolean result is recorded as a judge error. See the template comments for available fields and helpers.",
+        "description": "The script must define judge(ctx). A normal challenge returns a boolean (true = correct, false = wrong); a challenge that declares PARTS returns the id of the matched part or false. A timeout (1 second), a thrown exception or an invalid return value is recorded as a judge error. See the template comments for available fields and helpers.",
         "insert_template": "Insert template",
         "replace_title": "Replace current script",
         "replace_description": "Inserting a template replaces the script in the editor. Continue?",
@@ -49,5 +49,25 @@
             "part": "Matched part: {{part}}"
         },
         "empty_script": "Write a judge script first"
+    },
+    "template_desc": {
+        "static": "Compare with a fixed flag, ignoring case and surrounding whitespace",
+        "attachment_pool": "Compare with the team's attachment pool flag",
+        "hmac_team": "Derive a per-team flag from team_hash",
+        "numeric_tolerance": "Numeric answer within a tolerance",
+        "hash": "Store only the hash of the flag",
+        "regex": "Match the submission with a regular expression",
+        "multi_flag": "Any one of several flags gives the full score",
+        "multi_part": "Each flag part scores its own share"
+    },
+    "parts": {
+        "title": "Parts ({{count}})",
+        "decay": "Decay",
+        "blood": "Blood",
+        "decay_whole": "by teams that finished every part",
+        "decay_part": "each part decays on its own",
+        "blood_whole": "first to submit every part",
+        "blood_part": "per part",
+        "none": "No PARTS declared, scored as a normal challenge"
     }
 }

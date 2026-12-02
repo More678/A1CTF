@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import CodeEditor from '@uiw/react-textarea-code-editor';
-import { FlaskConical, Play } from 'lucide-react';
+import {
+    ChevronDown,
+    Flag,
+    FlaskConical,
+    Hash,
+    KeyRound,
+    ListChecks,
+    Paperclip,
+    Play,
+    Regex,
+    ScanBarcode,
+    Sigma,
+} from 'lucide-react';
 
 import { Button } from 'components/ui/button';
 import { Input } from 'components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from 'components/ui/select';
+import { FormDescription, FormLabel, FormMessage } from 'components/ui/form';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -16,6 +27,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from 'components/ui/alert-dialog';
+import LazyThemedEditor from 'components/modules/LazyThemedEditor';
 import { api } from 'utils/ApiHelper';
 import { AdminTestJudgeScriptResult, JudgeScriptTestContext } from 'utils/A1API';
 import {
@@ -39,13 +51,28 @@ type TestField = 'flag' | 'team_flag' | 'flag_template' | 'pool_flag' | 'team_ha
 
 const TEST_FIELDS: TestField[] = ['flag', 'team_flag', 'flag_template', 'pool_flag', 'team_hash', 'team_name'];
 
+const TEMPLATE_ICONS: Record<JudgeScriptTemplateId, React.ReactNode> = {
+    static: <ScanBarcode size={18} />,
+    attachment_pool: <Paperclip size={18} />,
+    hmac_team: <KeyRound size={18} />,
+    numeric_tolerance: <Sigma size={18} />,
+    hash: <Hash size={18} />,
+    regex: <Regex size={18} />,
+    multi_flag: <Flag size={18} />,
+    multi_part: <ListChecks size={18} />,
+};
+
 /**
- * 评测脚本编辑器：模板插入、代码编辑和测试运行
+ * 评测脚本编辑器：预设模板、代码编辑和测试运行。
+ * 需要放在 FormField / FormItem 内使用（内部用到了 FormLabel / FormMessage）。
  */
 export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, challengeId }: JudgeScriptEditorProps) {
     const { t, i18n } = useTranslation('judge_script');
 
+    // Monaco 编辑器是非受控的，插入模板后通过换 key 重新挂载来刷新内容
+    const [editorKey, setEditorKey] = useState(0);
     const [pendingTemplate, setPendingTemplate] = useState<JudgeScriptTemplateId | null>(null);
+    const [testOpen, setTestOpen] = useState(false);
     const [testInput, setTestInput] = useState<Record<TestField, string>>({
         flag: '',
         team_flag: '',
@@ -61,25 +88,31 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
     useEffect(() => {
         if (!value || value.trim() === '') {
             onChange(getJudgeScriptTemplate(DEFAULT_JUDGE_SCRIPT_TEMPLATE, i18n.language));
+            setEditorKey((k) => k + 1);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const insertTemplate = (id: JudgeScriptTemplateId) => {
         onChange(getJudgeScriptTemplate(id, i18n.language));
+        setEditorKey((k) => k + 1);
         setTestResult(null);
     };
 
-    const handleTemplateSelect = (id: string) => {
-        const templateId = id as JudgeScriptTemplateId;
-        if (!value || value.trim() === '') {
-            insertTemplate(templateId);
+    const handleTemplateClick = (id: JudgeScriptTemplateId) => {
+        if (!value || value.trim() === '' || isCurrentTemplate(id)) {
+            insertTemplate(id);
         } else {
-            setPendingTemplate(templateId);
+            setPendingTemplate(id);
         }
     };
 
+    // 编辑器内容和某个模板（任一语言）完全一致时高亮该模板
+    const isCurrentTemplate = (id: JudgeScriptTemplateId) =>
+        !!value && (value === getJudgeScriptTemplate(id, 'zh') || value === getJudgeScriptTemplate(id, 'en'));
+
     const runTest = () => {
+        setTestOpen(true);
         if (!value || value.trim() === '') {
             setTestResult({ correct: false, error: t('test.empty_script'), logs: [], duration_ms: 0 });
             return;
@@ -100,93 +133,148 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
     };
 
     const resultStatus = testResult ? (testResult.error ? 'error' : testResult.correct ? 'ac' : 'wa') : null;
+    const partName = (id?: string) => testResult?.parts?.find((p) => p.id === id)?.name ?? id;
 
     return (
         <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">{t('editor.label')}</span>
+            <div className="flex items-center h-[20px]">
+                <FormLabel>{t('editor.label')}</FormLabel>
                 <div className="flex-1" />
-                <Select value="" onValueChange={handleTemplateSelect}>
-                    <SelectTrigger className="w-[260px]">
-                        <SelectValue placeholder={t('editor.insert_template')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {JUDGE_SCRIPT_TEMPLATE_IDS.map((id) => (
-                            <SelectItem key={id} value={id}>
-                                {t(`templates.${id}`)}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                <FormMessage className="text-[14px]" />
             </div>
 
-            <CodeEditor
+            {/* 预设模板 */}
+            <div className="flex flex-col gap-2">
+                <span className="text-[12px] text-foreground/60">{t('editor.insert_template')}</span>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                    {JUDGE_SCRIPT_TEMPLATE_IDS.map((id) => (
+                        <button
+                            key={id}
+                            type="button"
+                            onClick={() => handleTemplateClick(id)}
+                            className={cn(
+                                'flex items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer',
+                                isCurrentTemplate(id)
+                                    ? 'border-primary bg-primary/10'
+                                    : 'border-border/50 hover:bg-foreground/5',
+                            )}
+                        >
+                            <span className="mt-[2px] shrink-0">{TEMPLATE_ICONS[id]}</span>
+                            <span className="flex flex-col min-w-0">
+                                <span className="text-[14px] font-bold truncate">{t(`templates.${id}`)}</span>
+                                <span className="text-[12px] text-foreground/60 line-clamp-2">{t(`template_desc.${id}`)}</span>
+                            </span>
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <LazyThemedEditor
+                key={editorKey}
                 value={value ?? ''}
-                language="js"
-                placeholder={t('editor.placeholder')}
-                onChange={(evn) => onChange(evn.target.value)}
-                padding={15}
-                style={{
-                    minHeight: 260,
-                    borderRadius: 5,
-                    fontFamily: 'ui-monospace,SFMono-Regular,SF Mono,Consolas,Liberation Mono,Menlo,monospace',
-                }}
+                onChange={(v) => onChange(v ?? '')}
+                language="javascript"
+                className="h-[420px]"
+                options={{ minimap: { enabled: false }, tabSize: 4, scrollBeyondLastLine: false }}
             />
-            <span className="text-[12px] text-foreground/60">{t('editor.description')}</span>
+            <FormDescription>{t('editor.description')}</FormDescription>
 
             {/* 测试运行 */}
-            <div className="flex flex-col gap-3 rounded-xl border border-border/50 p-4">
-                <div className="flex items-center gap-2">
-                    <FlaskConical size={18} />
-                    <span className="font-semibold">{t('test.title')}</span>
-                    <div className="flex-1" />
+            <div className="flex flex-col rounded-xl border border-border/50">
+                <div className="flex items-center gap-2 px-4 py-3">
+                    <button
+                        type="button"
+                        className="flex items-center gap-2 flex-1 text-left cursor-pointer select-none"
+                        onClick={() => setTestOpen((o) => !o)}
+                    >
+                        <FlaskConical size={18} />
+                        <span className="font-semibold">{t('test.title')}</span>
+                        <span className="text-[12px] text-foreground/60 hidden md:inline">{t('test.description')}</span>
+                        <ChevronDown size={16} className={cn('ml-auto transition-transform', testOpen && 'rotate-180')} />
+                    </button>
                     <Button type="button" variant="outline" size="sm" disabled={testing} onClick={runTest}>
                         <Play />
                         {testing ? t('test.running') : t('test.run')}
                     </Button>
                 </div>
-                <span className="text-[12px] text-foreground/60">{t('test.description')}</span>
-                <div className="grid grid-cols-2 gap-3">
-                    {TEST_FIELDS.map((field) => (
-                        <label key={field} className="flex flex-col gap-1 text-[12px]">
-                            <span className="text-foreground/70">{t(`test.fields.${field}`)}</span>
-                            <Input
-                                value={testInput[field]}
-                                onChange={(e) => setTestInput((prev) => ({ ...prev, [field]: e.target.value }))}
-                            />
-                        </label>
-                    ))}
-                </div>
 
-                {testResult && resultStatus && (
-                    <div className="flex flex-col gap-2" data-testid="judge-script-test-result">
-                        <div className="flex items-center gap-3">
-                            <span
-                                className={cn(
-                                    'rounded-full px-3 py-1 text-sm font-bold',
-                                    resultStatus === 'ac' && 'bg-green-500/20 text-green-600',
-                                    resultStatus === 'wa' && 'bg-red-500/20 text-red-500',
-                                    resultStatus === 'error' && 'bg-yellow-500/20 text-yellow-600',
-                                )}
-                            >
-                                {t(`test.result.${resultStatus}`)}
-                            </span>
-                            {testResult.part && (
-                                <span className="text-[12px] text-foreground/80" data-testid="judge-script-test-part">
-                                    {t('test.result.part', { part: testResult.part })}
-                                </span>
-                            )}
-                            <span className="text-[12px] text-foreground/60">
-                                {t('test.result.duration', { ms: testResult.duration_ms.toFixed(2) })}
-                            </span>
+                {testOpen && (
+                    <div className="flex flex-col gap-4 border-t border-border/50 p-4">
+                        <div className="grid grid-cols-2 gap-3">
+                            {TEST_FIELDS.map((field) => (
+                                <label key={field} className="flex flex-col gap-1 text-[12px]">
+                                    <span className="text-foreground/70">{t(`test.fields.${field}`)}</span>
+                                    <Input
+                                        value={testInput[field]}
+                                        onChange={(e) => setTestInput((prev) => ({ ...prev, [field]: e.target.value }))}
+                                    />
+                                </label>
+                            ))}
                         </div>
-                        {testResult.error && (
-                            <pre className="whitespace-pre-wrap break-all rounded-md bg-yellow-500/10 p-2 text-[12px]">{testResult.error}</pre>
+
+                        {testResult && resultStatus && (
+                            <div className="flex flex-col gap-3" data-testid="judge-script-test-result">
+                                <div className="flex items-center gap-3 flex-wrap">
+                                    <span
+                                        className={cn(
+                                            'rounded-full px-3 py-1 text-sm font-bold',
+                                            resultStatus === 'ac' && 'bg-green-500/20 text-green-600',
+                                            resultStatus === 'wa' && 'bg-red-500/20 text-red-500',
+                                            resultStatus === 'error' && 'bg-yellow-500/20 text-yellow-600',
+                                        )}
+                                    >
+                                        {t(`test.result.${resultStatus}`)}
+                                    </span>
+                                    {testResult.part && (
+                                        <span className="text-[12px] text-foreground/80" data-testid="judge-script-test-part">
+                                            {t('test.result.part', { part: partName(testResult.part) })}
+                                        </span>
+                                    )}
+                                    <span className="text-[12px] text-foreground/60">
+                                        {t('test.result.duration', { ms: testResult.duration_ms.toFixed(2) })}
+                                    </span>
+                                </div>
+                                {testResult.error && (
+                                    <pre className="whitespace-pre-wrap break-all rounded-md bg-yellow-500/10 p-2 text-[12px]">{testResult.error}</pre>
+                                )}
+
+                                {/* 分段配置 */}
+                                {!testResult.error && (
+                                    testResult.parts && testResult.parts.length > 0 ? (
+                                        <div className="flex flex-col gap-2 rounded-lg bg-foreground/5 p-3 text-[12px]">
+                                            <span className="font-semibold text-[14px]">{t('parts.title', { count: testResult.parts.length })}</span>
+                                            <div className="flex flex-col gap-1">
+                                                {testResult.parts.map((p) => (
+                                                    <div
+                                                        key={p.id}
+                                                        className={cn(
+                                                            'flex items-center gap-2 rounded-md px-2 py-1',
+                                                            p.id === testResult.part && 'bg-green-500/15',
+                                                        )}
+                                                    >
+                                                        <span className="font-bold">{p.name}</span>
+                                                        <span className="text-foreground/50 font-mono">{p.id}</span>
+                                                        <div className="flex-1" />
+                                                        <span className="font-mono">{Math.round(p.ratio * 1000) / 10}%</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <div className="flex gap-4 text-foreground/70">
+                                                <span>{t('parts.decay')}: {t(`parts.decay_${testResult.decay_mode ?? 'whole'}`)}</span>
+                                                <span>{t('parts.blood')}: {t(`parts.blood_${testResult.blood_mode ?? 'whole'}`)}</span>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <span className="text-[12px] text-foreground/60">{t('parts.none')}</span>
+                                    )
+                                )}
+
+                                <span className="text-[12px] text-foreground/70">{t('test.result.logs')}</span>
+                                <pre className="max-h-[200px] overflow-auto whitespace-pre-wrap break-all rounded-md bg-foreground/5 p-2 text-[12px]">
+                                    {testResult.logs.length ? testResult.logs.join('\n') : t('test.result.no_logs')}
+                                </pre>
+                            </div>
                         )}
-                        <span className="text-[12px] text-foreground/70">{t('test.result.logs')}</span>
-                        <pre className="max-h-[200px] overflow-auto whitespace-pre-wrap break-all rounded-md bg-foreground/5 p-2 text-[12px]">
-                            {testResult.logs.length ? testResult.logs.join('\n') : t('test.result.no_logs')}
-                        </pre>
                     </div>
                 )}
             </div>

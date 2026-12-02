@@ -316,6 +316,12 @@ export interface AdminTestJudgeScriptResult {
   error?: string;
   logs: string[];
   duration_ms: number;
+  /** 脚本 PARTS 常量声明的分段，普通题目为空 */
+  parts?: JudgePart[];
+  /** 分段衰减方式 whole / part */
+  decay_mode?: string;
+  /** 分段血分方式 whole / part */
+  blood_mode?: string;
 }
 
 export interface AdminChallengeConfig {

@@ -380,27 +380,27 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                                 <SelectContent className="w-full flex">
                                     <SelectContent className="w-full flex">
                                         <SelectItem value="STATICFILE">
-                                            <div className="w-full flex gap-2 items-center h-[25px]">
-                                                <ScanBarcode />
-                                                <span className="text-[12px] font-bold">{t("attachment.type.static")}</span>
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <ScanBarcode size={21} />
+                                                <span className="text-[14px] font-bold">{t("attachment.type.static")}</span>
                                             </div>
                                         </SelectItem>
                                         <SelectItem value="DYNAMICFILE" disabled>
-                                            <div className="w-full flex gap-2 items-center h-[25px]">
-                                                <FileCode />
-                                                <span className="text-[12px] font-bold">{t("attachment.type.dynamic")}</span>
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <FileCode size={21} />
+                                                <span className="text-[14px] font-bold">{t("attachment.type.dynamic")}</span>
                                             </div>
                                         </SelectItem>
                                         <SelectItem value="REMOTEFILE">
-                                            <div className="w-full flex gap-2 items-center h-[25px]">
-                                                <Cloud />
-                                                <span className="text-[12px] font-bold">{t("attachment.type.remote")}</span>
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <Cloud size={21} />
+                                                <span className="text-[14px] font-bold">{t("attachment.type.remote")}</span>
                                             </div>
                                         </SelectItem>
                                         <SelectItem value="ATTACHMENTPOOR">
-                                            <div className="w-full flex gap-2 items-center h-[25px]">
-                                                <TableProperties />
-                                                <span className="text-[12px] font-bold">{t("attachment.type.pool")}</span>
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <TableProperties size={21} />
+                                                <span className="text-[14px] font-bold">{t("attachment.type.pool")}</span>
                                             </div>
                                         </SelectItem>
                                     </SelectContent>
@@ -781,15 +781,15 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                                                 </FormControl>
                                                 <SelectContent className="w-full flex">
                                                     <SelectItem value="DYNAMIC">
-                                                        <div className="w-full flex gap-2 items-center h-[25px]">
-                                                            <ScanBarcode />
-                                                            <span className="text-[12px] font-bold">{t("form.judge.text")}</span>
+                                                        <div className="w-full flex gap-2 items-center h-[30px]">
+                                                            <ScanBarcode size={21} />
+                                                            <span className="text-[14px] font-bold">{t("form.judge.text")}</span>
                                                         </div>
                                                     </SelectItem>
                                                     <SelectItem value="SCRIPT">
-                                                        <div className="w-full flex gap-2 items-center h-[25px]">
-                                                            <FileCode />
-                                                            <span className="text-[12px] font-bold">{t("form.judge.script.name")}</span>
+                                                        <div className="w-full flex gap-2 items-center h-[30px]">
+                                                            <FileCode size={21} />
+                                                            <span className="text-[14px] font-bold">{t("form.judge.script.name")}</span>
                                                         </div>
                                                     </SelectItem>
                                                 </SelectContent>
@@ -826,25 +826,6 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                                 </FormItem>
                             )}
                         />
-                        {judgeType === "SCRIPT" && (
-                            <FormField
-                                control={form.control}
-                                name="judge_config.judge_script"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormControl>
-                                            <JudgeScriptEditor
-                                                value={field.value}
-                                                onChange={field.onChange}
-                                                flagTemplate={flagTemplate}
-                                                challengeId={challenge_info?.challenge_id ?? undefined}
-                                            />
-                                        </FormControl>
-                                        <FormMessage className="text-[14px]" />
-                                    </FormItem>
-                                )}
-                            />
-                        )}
                         {(
                             <>
                                 <FormField
@@ -916,6 +897,24 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                             </>
                         )}
 
+                        {judgeType === "SCRIPT" && (
+                            <FormField
+                                control={form.control}
+                                name="judge_config.judge_script"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormControl>
+                                            <JudgeScriptEditor
+                                                value={field.value}
+                                                onChange={field.onChange}
+                                                flagTemplate={flagTemplate}
+                                                challengeId={challenge_info?.challenge_id ?? undefined}
+                                            />
+                                        </FormControl>
+                                    </FormItem>
+                                )}
+                            />
+                        )}
                         {/* 动态容器列表 */}
                         <div className="mt-6">
                             <div className="flex items-center mb-4">
