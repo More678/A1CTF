@@ -143,8 +143,10 @@ type PodInfo struct {
 	Labels     map[string]string
 	Containers []A1Container
 	Flag       string
-	AllowWAN   bool
-	AllowDNS   bool
+	// ExtraFlagEnv 额外注入的 flag 环境变量（分段得分题目的 A1CTF_FLAG_<ID>），按顺序注入
+	ExtraFlagEnv [][2]string
+	AllowWAN     bool
+	AllowDNS     bool
 }
 
 func GetClient() (*kubernetes.Clientset, error) {
@@ -228,6 +230,9 @@ func CreatePod(podInfo *PodInfo) error {
 			Name:  "A1CTF_FLAG",
 			Value: podInfo.Flag,
 		})
+		for _, env := range podInfo.ExtraFlagEnv {
+			container.Env = append(container.Env, corev1.EnvVar{Name: env[0], Value: env[1]})
+		}
 
 		if len(c.ExposePorts) > 0 {
 			var containerPorts []corev1.ContainerPort

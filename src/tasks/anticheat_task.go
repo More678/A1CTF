@@ -43,10 +43,17 @@ func HandleFlagAntiCheatTask(ctx context.Context, t *asynq.Task) error {
 	var judge models.Judge
 	dbtool.DB().Model(&models.Judge{}).Where("judge_id = ?", p.Judge.JudgeID).Preload("TeamFlag").Preload("Challenge").First(&judge)
 
-	if judge.TeamFlag.FlagContent != judge.JudgeContent && (judge.Challenge.FlagType == models.FlagTypeDynamic || judge.Challenge.FlagType == models.FlagTypeAttachmentPool) {
-		// 如果 flag 不一致，需要检查是否是别的队伍的 Flag
+	if judge.TeamFlag.FlagContent != judge.JudgeContent && !isOwnPartFlag(judge.TeamFlag.PartFlags, judge.JudgeContent) && (judge.Challenge.FlagType == models.FlagTypeDynamic || judge.Challenge.FlagType == models.FlagTypeAttachmentPool) {
+		// 如果 flag 不一致，需要检查是否是别的队伍的 Flag（包括分段得分题目各分段的 flag）
 		var teamFlag models.TeamFlag
-		if err := dbtool.DB().Model(&models.TeamFlag{}).Where("flag_content = ? AND team_id != ?", judge.JudgeContent, judge.TeamID).Preload("Team").First(&teamFlag).Error; err == nil {
+		err := dbtool.DB().Model(&models.TeamFlag{}).Where("flag_content = ? AND team_id != ?", judge.JudgeContent, judge.TeamID).Preload("Team").First(&teamFlag).Error
+		if err != nil {
+			err = dbtool.DB().Model(&models.TeamFlag{}).
+				Where("challenge_id = ? AND team_id != ? AND part_flags IS NOT NULL", judge.ChallengeID, judge.TeamID).
+				Where("EXISTS (SELECT 1 FROM jsonb_each_text(team_flags.part_flags) AS pf WHERE pf.value = ?)", judge.JudgeContent).
+				Preload("Team").First(&teamFlag).Error
+		}
+		if err == nil {
 			// 找到了 flag 所属的队伍
 			cheat := models.Cheat{
 				CheatID:     uuid.NewString(),
@@ -75,4 +82,14 @@ func HandleFlagAntiCheatTask(ctx context.Context, t *asynq.Task) error {
 	// TODO 检查是否在未下载附件或者未启动靶机的情况下提交正确 flag
 
 	return nil
+}
+
+// isOwnPartFlag 提交内容是否是本队某个分段的 flag
+func isOwnPartFlag(partFlags models.PartFlags, content string) bool {
+	for _, f := range partFlags {
+		if f == content {
+			return true
+		}
+	}
+	return false
 }

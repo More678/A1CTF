@@ -230,6 +230,13 @@ func TestBuiltinTemplates(t *testing.T) {
 			{Context{Flag: "flag{part_three} "}, true, "part3"},
 			{Context{Flag: "flag{nope}"}, false, ""},
 		},
+		"multi_part_dynamic": {
+			{Context{Flag: "flag{p4rt1_x} ", PartFlags: map[string]string{"part1": "flag{p4rt1_x}", "part2": "flag{part2_abc}"}}, true, "part1"},
+			{Context{Flag: "flag{part2_abc}", PartFlags: map[string]string{"part1": "flag{p4rt1_x}", "part2": "flag{part2_abc}"}}, true, "part2"},
+			{Context{Flag: "flag{part1_x}", PartFlags: map[string]string{"part1": "flag{p4rt1_x}", "part2": "flag{part2_abc}"}}, false, ""},
+			{Context{Flag: "", PartFlags: map[string]string{}}, false, ""},
+			{Context{Flag: "flag{x}"}, false, ""},
+		},
 	}
 
 	for name, tcs := range cases {
@@ -266,6 +273,34 @@ func TestBuiltinTemplates(t *testing.T) {
 		name := strings.SplitN(e.Name(), ".", 2)[0]
 		if _, ok := cases[name]; !ok {
 			t.Fatalf("template %s has no test cases", e.Name())
+		}
+	}
+}
+
+func TestPartFlagTemplates(t *testing.T) {
+	meta, err := Inspect(`const PARTS = [{ id: "a-1", ratio: 0.5, flag: "flag{a_[team_hash]}" }, { id: "b", ratio: 0.5 }];
+function judge(ctx) { return ctx.part_flags["a-1"] === ctx.flag ? "a-1" : false; }`)
+	if err != nil {
+		t.Fatalf("inspect: %v", err)
+	}
+	if !meta.HasPartFlags() || meta.Parts[0].Flag != "flag{a_[team_hash]}" || meta.Parts[1].Flag != "" {
+		t.Fatalf("unexpected meta %+v", meta)
+	}
+	if got := PartFlagEnvName("a-1"); got != "A1CTF_FLAG_A_1" {
+		t.Fatalf("env name %q", got)
+	}
+	env := PartFlagEnv(map[string]string{"b": "2", "a-1": "1"})
+	if len(env) != 2 || env[0] != [2]string{"A1CTF_FLAG_A_1", "1"} || env[1] != [2]string{"A1CTF_FLAG_B", "2"} {
+		t.Fatalf("env %v", env)
+	}
+
+	for _, script := range []string{
+		`const PARTS = [{ id: "a-1", ratio: 0.5 }, { id: "a_1", ratio: 0.5 }]; function judge(ctx) { return false; }`,
+		`const PARTS = [{ id: "a", ratio: 1, flag: 123 }]; function judge(ctx) { return false; }`,
+		`const PARTS = [{ id: "a", ratio: 1, flag: "x" }]; function judge(ctx) { return false; }`,
+	} {
+		if _, err := Inspect(script); err == nil {
+			t.Fatalf("expected error for %s", script)
 		}
 	}
 }

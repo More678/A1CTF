@@ -59,6 +59,7 @@ func evaluateJudge(judge *models.Judge) (correct bool, part string, err error) {
 		}
 		if judge.FlagID != nil {
 			ctx.TeamFlag = judge.TeamFlag.FlagContent
+			ctx.PartFlags = judge.TeamFlag.PartFlags
 		}
 		if judgeConfig.FlagTemplate != nil {
 			ctx.FlagTemplate = *judgeConfig.FlagTemplate

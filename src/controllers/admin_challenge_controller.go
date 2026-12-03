@@ -174,7 +174,7 @@ func AdminCreateChallenge(c *gin.Context) {
 		return
 	}
 
-	if msg := validateJudgeScript(c, payload.JudgeConfig); msg != "" {
+	if msg := validateJudgeScript(c, payload.JudgeConfig, payload.FlagType); msg != "" {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    400,
 			"message": msg,
@@ -299,7 +299,7 @@ func AdminUpdateChallenge(c *gin.Context) {
 		return
 	}
 
-	if msg := validateJudgeScript(c, payload.JudgeConfig); msg != "" {
+	if msg := validateJudgeScript(c, payload.JudgeConfig, payload.FlagType); msg != "" {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    400,
 			"message": msg,

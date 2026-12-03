@@ -452,7 +452,13 @@ func AdminUpdateGameChallenge(c *gin.Context) {
 		var judgeConfig models.JudgeConfig
 		if judgeConfigBytes, err := sonic.Marshal(judgeConfigData); err == nil {
 			if err := sonic.Unmarshal(judgeConfigBytes, &judgeConfig); err == nil {
-				if msg := validateJudgeScript(c, &judgeConfig); msg != "" {
+				var flagTypes []models.FlagType
+				dbtool.DB().Model(&models.Challenge{}).Where("challenge_id = ?", challengeID).Pluck("flag_type", &flagTypes)
+				var flagType models.FlagType
+				if len(flagTypes) > 0 {
+					flagType = flagTypes[0]
+				}
+				if msg := validateJudgeScript(c, &judgeConfig, flagType); msg != "" {
 					c.JSON(http.StatusBadRequest, gin.H{
 						"code":    400,
 						"message": msg,
@@ -461,8 +467,6 @@ func AdminUpdateGameChallenge(c *gin.Context) {
 				}
 				// FlagTemplate 必须存在，且长度不少于3个字符（动态Flag（附件池）的 flag 来自附件池，不使用模板；
 				// 静态 flag 用脚本匹配时由脚本判定，也不强制要求模板）
-				var flagTypes []models.FlagType
-				dbtool.DB().Model(&models.Challenge{}).Where("challenge_id = ?", challengeID).Pluck("flag_type", &flagTypes)
 				isPool := len(flagTypes) > 0 && flagTypes[0] == models.FlagTypeAttachmentPool
 				isStaticScript := len(flagTypes) > 0 && flagTypes[0] == models.FlagTypeStatic && judgeConfig.JudgeType == models.JudgeTypeScript
 				if !isPool && !isStaticScript && (judgeConfig.FlagTemplate == nil || *judgeConfig.FlagTemplate == "" || len(*judgeConfig.FlagTemplate) < 4) {

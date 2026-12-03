@@ -24,7 +24,8 @@
         "hash": "Hash comparison (md5 / sha256)",
         "regex": "Regex match",
         "multi_flag": "Multiple accepted flags",
-        "multi_part": "Partial scoring (multiple flags)"
+        "multi_part": "Partial scoring (multiple flags)",
+        "multi_part_dynamic": "Multiple dynamic flags, partial scoring (container)"
     },
     "test": {
         "title": "Test run",
@@ -37,7 +38,8 @@
             "flag_template": "Flag template (flag_template)",
             "pool_flag": "Pool flag (pool_flag)",
             "team_hash": "Team hash (team_hash)",
-            "team_name": "Team name (team_name)"
+            "team_name": "Team name (team_name)",
+            "part_flags": "Part flags (part_flags)"
         },
         "result": {
             "ac": "Correct",
@@ -58,7 +60,8 @@
         "hash": "Store only the hash of the flag",
         "regex": "Match the submission with a regular expression",
         "multi_flag": "Any one of several flags gives the full score",
-        "multi_part": "Each flag part scores its own share"
+        "multi_part": "Each flag part scores its own share",
+        "multi_part_dynamic": "Each part gets its own dynamic flag injected into the container"
     },
     "parts": {
         "title": "Parts ({{count}})",
@@ -68,6 +71,9 @@
         "decay_part": "each part decays on its own",
         "blood_whole": "first to submit every part",
         "blood_part": "per part",
-        "none": "No PARTS declared, scored as a normal challenge"
+        "none": "No PARTS declared, scored as a normal challenge",
+        "flag_template": "Flag template",
+        "example_flag": "Part flags used in this run, click one to use it as the submission",
+        "regenerate": "Regenerate"
     }
 }

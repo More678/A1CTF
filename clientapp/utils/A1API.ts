@@ -251,6 +251,8 @@ export interface JudgePart {
   name: string;
   /** @format double */
   ratio: number;
+  /** 该段的动态 flag 模板 */
+  flag?: string;
 }
 
 export interface JudgePartResult {
@@ -301,6 +303,8 @@ export interface JudgeScriptTestContext {
   game_id?: number;
   challenge_id?: number;
   submitter_id?: string;
+  /** 各分段的动态 flag，没填的分段按 PARTS 中的模板生成示例 */
+  part_flags?: Record<string, string>;
 }
 
 export interface AdminTestJudgeScriptPayload {
@@ -322,6 +326,8 @@ export interface AdminTestJudgeScriptResult {
   decay_mode?: string;
   /** 分段血分方式 whole / part */
   blood_mode?: string;
+  /** 本次测试使用的分段 flag（分段 id -> flag） */
+  part_flags?: Record<string, string>;
 }
 
 export interface AdminChallengeConfig {
@@ -3956,6 +3962,8 @@ export class Api<
           data: {
             /** 容器Flag内容 */
             flag_content: string;
+            /** 分段得分题目各分段的动态 flag（分段 id -> flag） */
+            part_flags?: Record<string, string> | null;
           };
         },
         ErrorMessage

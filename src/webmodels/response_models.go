@@ -320,9 +320,11 @@ type AdminTestJudgeScriptResult struct {
 	Part  string `json:"part,omitempty"`
 	Error string `json:"error,omitempty"`
 	// Parts / DecayMode / BloodMode 脚本声明的分段配置，普通题目为空
-	Parts      []judgescript.Part `json:"parts,omitempty"`
-	DecayMode  string             `json:"decay_mode,omitempty"`
-	BloodMode  string             `json:"blood_mode,omitempty"`
-	Logs       []string           `json:"logs"`
-	DurationMs float64            `json:"duration_ms"`
+	Parts     []judgescript.Part `json:"parts,omitempty"`
+	DecayMode string             `json:"decay_mode,omitempty"`
+	BloodMode string             `json:"blood_mode,omitempty"`
+	// PartFlags 本次测试使用的分段 flag（分段 id -> flag）
+	PartFlags  map[string]string `json:"part_flags,omitempty"`
+	Logs       []string          `json:"logs"`
+	DurationMs float64           `json:"duration_ms"`
 }

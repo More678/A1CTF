@@ -642,3 +642,7 @@ other = "评测脚本无效"
 [InvalidJudgeType]
 description = "未知的评测模式"
 other = "未知的评测模式"
+
+[PartFlagRequiresDynamicFlag]
+description = "只有动态 Flag 题目可以在 PARTS 中声明分段 flag 模板"
+other = "只有动态 Flag 题目可以在 PARTS 中声明分段 flag 模板"

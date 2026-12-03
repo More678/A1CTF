@@ -3,6 +3,7 @@ package tasks
 import (
 	"a1ctf/src/db/models"
 	dbtool "a1ctf/src/utils/db_tool"
+	judgescript "a1ctf/src/utils/judge_script"
 	"context"
 	"fmt"
 
@@ -70,9 +71,10 @@ func HandleContainerStartTask(ctx context.Context, t *asynq.Task) error {
 			"team_hash": task.TeamHash,
 			"ingame_id": fmt.Sprintf("%d", task.InGameID),
 		},
-		Flag:     task.TeamFlag.FlagContent,
-		AllowWAN: task.Challenge.AllowWAN,
-		AllowDNS: task.Challenge.AllowDNS,
+		Flag:         task.TeamFlag.FlagContent,
+		ExtraFlagEnv: judgescript.PartFlagEnv(task.TeamFlag.PartFlags),
+		AllowWAN:     task.Challenge.AllowWAN,
+		AllowDNS:     task.Challenge.AllowDNS,
 	}
 
 	err := k8stool.CreatePod(&podInfo)
@@ -126,9 +128,10 @@ func HandleContainerStopTask(ctx context.Context, t *asynq.Task) error {
 			"team_hash": task.TeamHash,
 			"ingame_id": fmt.Sprintf("%d", task.InGameID),
 		},
-		Flag:     task.TeamFlag.FlagContent,
-		AllowWAN: task.Challenge.AllowWAN,
-		AllowDNS: task.Challenge.AllowDNS,
+		Flag:         task.TeamFlag.FlagContent,
+		ExtraFlagEnv: judgescript.PartFlagEnv(task.TeamFlag.PartFlags),
+		AllowWAN:     task.Challenge.AllowWAN,
+		AllowDNS:     task.Challenge.AllowDNS,
 	}
 
 	flatPorts := make([]int32, 0)
@@ -201,9 +204,10 @@ func HandleContainerFailedTask(ctx context.Context, t *asynq.Task) error {
 			"team_hash": task.TeamHash,
 			"ingame_id": fmt.Sprintf("%d", task.InGameID),
 		},
-		Flag:     task.TeamFlag.FlagContent,
-		AllowWAN: task.Challenge.AllowWAN,
-		AllowDNS: task.Challenge.AllowDNS,
+		Flag:         task.TeamFlag.FlagContent,
+		ExtraFlagEnv: judgescript.PartFlagEnv(task.TeamFlag.PartFlags),
+		AllowWAN:     task.Challenge.AllowWAN,
+		AllowDNS:     task.Challenge.AllowDNS,
 	}
 
 	flatPorts := make([]int32, 0)

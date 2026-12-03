@@ -90,6 +90,18 @@ func UserCreateGameContainer(c *gin.Context) {
 		}
 	}
 
+	// 分段得分题目的分段 flag 还没生成完时先补齐，避免容器拿不到 A1CTF_FLAG_<ID>
+	if gameChallenge.JudgeConfig.MissingPartFlags(&flag) {
+		if gameChallenge.JudgeConfig.FlagTemplate != nil {
+			_ = tasks.NewTeamFlagCreateTask(*gameChallenge.JudgeConfig.FlagTemplate, team.TeamID, game.GameID, gameChallenge.ChallengeID, team.TeamHash, team.TeamName, gameChallenge.Challenge.FlagType, gameChallenge.JudgeConfig.PartFlagTemplates())
+		}
+		c.JSON(http.StatusForbidden, webmodels.ErrorMessage{
+			Code:    403,
+			Message: i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FlagHaventBeenCreatedYet"}),
+		})
+		return
+	}
+
 	clientIP := c.ClientIP()
 	now := time.Now()
 

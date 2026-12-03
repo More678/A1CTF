@@ -2616,6 +2616,11 @@ paths:
                       flag_content:
                         type: string
                         description: 容器Flag内容
+                      part_flags:
+                        type: object
+                        nullable: true
+                        additionalProperties: { type: string }
+                        description: 分段得分题目各分段的动态 flag（分段 id -> flag）
                     required:
                       - flag_content
                 required:
@@ -4332,6 +4337,7 @@ components:
         id: { type: string }
         name: { type: string }
         ratio: { type: number, format: double }
+        flag: { type: string }
       required: [id, name, ratio]
     JudgePartResult:
       type: object
@@ -4422,6 +4428,9 @@ components:
         game_id: { type: integer }
         challenge_id: { type: integer }
         submitter_id: { type: string }
+        part_flags:
+          type: object
+          additionalProperties: { type: string }
     AdminTestJudgeScriptPayload:
       type: object
       properties:
@@ -4448,6 +4457,9 @@ components:
             $ref: '#/components/schemas/JudgePart'
         decay_mode: { type: string }
         blood_mode: { type: string }
+        part_flags:
+          type: object
+          additionalProperties: { type: string }
       required: [correct, logs, duration_ms]
     AdminChallengeConfig:
       type: object

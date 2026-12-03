@@ -87,6 +87,8 @@ type JudgePart struct {
 	ID    string  `json:"id"`
 	Name  string  `json:"name"`
 	Ratio float64 `json:"ratio"`
+	// Flag 该段的动态 flag 模板（脚本 PARTS 中的 flag 字段），为空表示该段不生成动态 flag
+	Flag string `json:"flag,omitempty"`
 }
 
 const (
@@ -99,6 +101,34 @@ const (
 // IsPartial 是否为分段得分题目
 func (e *JudgeConfig) IsPartial() bool {
 	return e != nil && e.JudgeType == JudgeTypeScript && len(e.Parts) > 0
+}
+
+// PartFlagTemplates 声明了动态 flag 模板的分段（分段 id -> 模板），没有则返回 nil
+func (e *JudgeConfig) PartFlagTemplates() map[string]string {
+	if !e.IsPartial() {
+		return nil
+	}
+	var templates map[string]string
+	for _, p := range e.Parts {
+		if p.Flag == "" {
+			continue
+		}
+		if templates == nil {
+			templates = make(map[string]string)
+		}
+		templates[p.ID] = p.Flag
+	}
+	return templates
+}
+
+// MissingPartFlags 队伍 flag 是否还缺少某些分段的动态 flag
+func (e *JudgeConfig) MissingPartFlags(teamFlag *TeamFlag) bool {
+	for id := range e.PartFlagTemplates() {
+		if teamFlag == nil || teamFlag.PartFlags[id] == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // FindPart 按 id 查找分段

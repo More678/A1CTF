@@ -241,6 +241,8 @@ type JudgeScriptTestContext struct {
 	GameID       int64  `json:"game_id"`
 	ChallengeID  int64  `json:"challenge_id"`
 	SubmitterID  string `json:"submitter_id"`
+	// PartFlags 各分段的动态 flag，没填的分段按 PARTS 中的模板生成示例
+	PartFlags map[string]string `json:"part_flags"`
 }
 
 type AdminTestJudgeScriptPayload struct {

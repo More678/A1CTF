@@ -16,6 +16,8 @@ import multiFlagZh from './judgeScriptTemplates/multi_flag.zh.js?raw'
 import multiFlagEn from './judgeScriptTemplates/multi_flag.en.js?raw'
 import multiPartZh from './judgeScriptTemplates/multi_part.zh.js?raw'
 import multiPartEn from './judgeScriptTemplates/multi_part.en.js?raw'
+import multiPartDynamicZh from './judgeScriptTemplates/multi_part_dynamic.zh.js?raw'
+import multiPartDynamicEn from './judgeScriptTemplates/multi_part_dynamic.en.js?raw'
 
 export type JudgeScriptTemplateId =
     | 'static'
@@ -26,6 +28,7 @@ export type JudgeScriptTemplateId =
     | 'regex'
     | 'multi_flag'
     | 'multi_part'
+    | 'multi_part_dynamic'
 
 const templates: Record<JudgeScriptTemplateId, { zh: string, en: string }> = {
     static: { zh: staticZh, en: staticEn },
@@ -36,6 +39,7 @@ const templates: Record<JudgeScriptTemplateId, { zh: string, en: string }> = {
     regex: { zh: regexZh, en: regexEn },
     multi_flag: { zh: multiFlagZh, en: multiFlagEn },
     multi_part: { zh: multiPartZh, en: multiPartEn },
+    multi_part_dynamic: { zh: multiPartDynamicZh, en: multiPartDynamicEn },
 }
 
 export const JUDGE_SCRIPT_TEMPLATE_IDS = Object.keys(templates) as JudgeScriptTemplateId[]

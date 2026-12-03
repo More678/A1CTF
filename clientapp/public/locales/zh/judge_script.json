@@ -24,7 +24,8 @@
         "hash": "哈希比较（md5 / sha256）",
         "regex": "正则匹配",
         "multi_flag": "多个 flag 均得分",
-        "multi_part": "多个 flag 分段得分"
+        "multi_part": "多个 flag 分段得分",
+        "multi_part_dynamic": "多个动态 flag 分段得分（容器）"
     },
     "test": {
         "title": "测试运行",
@@ -37,7 +38,8 @@
             "flag_template": "flag 模板 (flag_template)",
             "pool_flag": "附件池 flag (pool_flag)",
             "team_hash": "队伍 hash (team_hash)",
-            "team_name": "队伍名称 (team_name)"
+            "team_name": "队伍名称 (team_name)",
+            "part_flags": "分段 flag (part_flags)"
         },
         "result": {
             "ac": "判对",
@@ -58,7 +60,8 @@
         "hash": "只保存 flag 的哈希值",
         "regex": "用正则表达式匹配提交内容",
         "multi_flag": "多个 flag 任一正确即得满分",
-        "multi_part": "每段 flag 按占比分别得分"
+        "multi_part": "每段 flag 按占比分别得分",
+        "multi_part_dynamic": "每段单独生成动态 flag 并注入容器"
     },
     "parts": {
         "title": "分段配置（{{count}} 段）",
@@ -68,6 +71,9 @@
         "decay_part": "各段单独衰减",
         "blood_whole": "最先交全所有分段",
         "blood_part": "每段单独计算",
-        "none": "未声明 PARTS，按普通题目计分"
+        "none": "未声明 PARTS，按普通题目计分",
+        "flag_template": "flag 模板",
+        "example_flag": "本次测试使用的分段 flag，点击填入提交内容",
+        "regenerate": "重新生成"
     }
 }

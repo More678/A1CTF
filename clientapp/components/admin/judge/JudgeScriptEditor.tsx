@@ -7,6 +7,8 @@ import {
     Hash,
     KeyRound,
     ListChecks,
+    Container,
+    RefreshCw,
     Paperclip,
     Play,
     Regex,
@@ -60,6 +62,7 @@ const TEMPLATE_ICONS: Record<JudgeScriptTemplateId, React.ReactNode> = {
     regex: <Regex size={18} />,
     multi_flag: <Flag size={18} />,
     multi_part: <ListChecks size={18} />,
+    multi_part_dynamic: <Container size={18} />,
 };
 
 /**
@@ -83,6 +86,8 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
     });
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState<AdminTestJudgeScriptResult | null>(null);
+    // 上次测试生成的分段 flag，后续测试沿用，方便把其中一个填入提交内容再测
+    const [partFlags, setPartFlags] = useState<Record<string, string>>({});
 
     // 第一次切换到脚本模式且编辑器为空时，自动填入默认模板
     useEffect(() => {
@@ -97,6 +102,7 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
         onChange(getJudgeScriptTemplate(id, i18n.language));
         setEditorKey((k) => k + 1);
         setTestResult(null);
+        setPartFlags({});
     };
 
     const handleTemplateClick = (id: JudgeScriptTemplateId) => {
@@ -124,11 +130,15 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
             game_id: gameId ?? 0,
             challenge_id: challengeId ?? 0,
             submitter_id: '00000000-0000-0000-0000-000000000000',
+            part_flags: partFlags,
         };
 
         setTesting(true);
         api.admin.testJudgeScript({ script: value, ctx })
-            .then((res) => setTestResult(res.data.data))
+            .then((res) => {
+                setTestResult(res.data.data);
+                setPartFlags(res.data.data.part_flags ?? {});
+            })
             .finally(() => setTesting(false));
     };
 
@@ -254,15 +264,42 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
                                                     >
                                                         <span className="font-bold">{p.name}</span>
                                                         <span className="text-foreground/50 font-mono">{p.id}</span>
+                                                        {p.flag && (
+                                                            <span className="text-foreground/50 font-mono truncate" title={t('parts.flag_template')}>{p.flag}</span>
+                                                        )}
                                                         <div className="flex-1" />
+                                                        {testResult.part_flags?.[p.id] && (
+                                                            <button
+                                                                type="button"
+                                                                title={t('parts.example_flag')}
+                                                                className="font-mono rounded bg-foreground/10 px-2 hover:bg-foreground/20 cursor-pointer truncate max-w-[45%]"
+                                                                onClick={() => setTestInput((prev) => ({ ...prev, flag: testResult.part_flags?.[p.id] ?? '' }))}
+                                                            >
+                                                                {testResult.part_flags[p.id]}
+                                                            </button>
+                                                        )}
                                                         <span className="font-mono">{Math.round(p.ratio * 1000) / 10}%</span>
                                                     </div>
                                                 ))}
                                             </div>
-                                            <div className="flex gap-4 text-foreground/70">
+                                            <div className="flex items-center gap-4 text-foreground/70">
                                                 <span>{t('parts.decay')}: {t(`parts.decay_${testResult.decay_mode ?? 'whole'}`)}</span>
                                                 <span>{t('parts.blood')}: {t(`parts.blood_${testResult.blood_mode ?? 'whole'}`)}</span>
+                                                <div className="flex-1" />
+                                                {Object.keys(partFlags).length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        className="flex items-center gap-1 hover:text-foreground cursor-pointer"
+                                                        onClick={() => setPartFlags({})}
+                                                    >
+                                                        <RefreshCw size={12} />
+                                                        {t('parts.regenerate')}
+                                                    </button>
+                                                )}
                                             </div>
+                                            {Object.keys(partFlags).length > 0 && (
+                                                <span className="text-foreground/60">{t('parts.example_flag')}</span>
+                                            )}
                                         </div>
                                     ) : (
                                         <span className="text-[12px] text-foreground/60">{t('parts.none')}</span>

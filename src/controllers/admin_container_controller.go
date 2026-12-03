@@ -327,6 +327,7 @@ func AdminGetContainerFlag(c *gin.Context) {
 		"code": 200,
 		"data": gin.H{
 			"flag_content": teamFlag.FlagContent,
+			"part_flags":   teamFlag.PartFlags,
 		},
 	})
 }

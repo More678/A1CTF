@@ -642,3 +642,7 @@ other = "Invalid judge script"
 [InvalidJudgeType]
 description = "Unknown judge mode"
 other = "Unknown judge mode"
+
+[PartFlagRequiresDynamicFlag]
+description = "Part flag templates in PARTS are only supported for dynamic flag challenges"
+other = "Part flag templates in PARTS are only supported for dynamic flag challenges"

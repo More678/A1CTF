@@ -2,9 +2,11 @@ package controllers
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"a1ctf/src/db/models"
+	"a1ctf/src/utils/general"
 	i18ntool "a1ctf/src/utils/i18n_tool"
 	judgescript "a1ctf/src/utils/judge_script"
 	"a1ctf/src/webmodels"
@@ -14,8 +16,9 @@ import (
 )
 
 // validateJudgeScript 校验评测模式和评测脚本，并把脚本中声明的分段配置写入 cfg。
+// flagType 为题目的 Flag 类型，分段动态 flag 只支持动态 Flag 题目。
 // 失败时返回错误信息（已翻译），成功返回空字符串。
-func validateJudgeScript(c *gin.Context, cfg *models.JudgeConfig) string {
+func validateJudgeScript(c *gin.Context, cfg *models.JudgeConfig, flagType models.FlagType) string {
 	if cfg == nil {
 		return ""
 	}
@@ -35,9 +38,12 @@ func validateJudgeScript(c *gin.Context, cfg *models.JudgeConfig) string {
 		if err != nil {
 			return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "InvalidJudgeScript"}) + ": " + err.Error()
 		}
+		if meta.HasPartFlags() && flagType != models.FlagTypeDynamic {
+			return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "PartFlagRequiresDynamicFlag"})
+		}
 		if len(meta.Parts) > 0 {
 			for _, part := range meta.Parts {
-				cfg.Parts = append(cfg.Parts, models.JudgePart{ID: part.ID, Name: part.Name, Ratio: part.Ratio})
+				cfg.Parts = append(cfg.Parts, models.JudgePart{ID: part.ID, Name: part.Name, Ratio: part.Ratio, Flag: part.Flag})
 			}
 			cfg.DecayMode = meta.DecayMode
 			cfg.BloodMode = meta.BloodMode
@@ -59,6 +65,26 @@ func AdminTestJudgeScript(c *gin.Context) {
 		return
 	}
 
+	// 脚本声明了分段 flag 模板时，为没有填写的分段生成示例 flag（与比赛中生成方式一致）
+	partFlags := make(map[string]string)
+	for id, flag := range payload.Context.PartFlags {
+		partFlags[id] = flag
+	}
+	if meta, err := judgescript.Inspect(payload.Script); err == nil {
+		for _, part := range meta.Parts {
+			if part.Flag == "" || partFlags[part.ID] != "" {
+				continue
+			}
+			partFlags[part.ID] = general.ProcessFlag(part.Flag, map[string]string{
+				"team_id":      strconv.FormatInt(payload.Context.TeamID, 10),
+				"game_id":      strconv.FormatInt(payload.Context.GameID, 10),
+				"challenge_id": strconv.FormatInt(payload.Context.ChallengeID, 10),
+				"team_hash":    payload.Context.TeamHash,
+				"team_name":    payload.Context.TeamName,
+			}, true)
+		}
+	}
+
 	result, err := judgescript.Run(payload.Script, judgescript.Context{
 		Flag:         payload.Context.Flag,
 		TeamFlag:     payload.Context.TeamFlag,
@@ -70,6 +96,7 @@ func AdminTestJudgeScript(c *gin.Context) {
 		GameID:       payload.Context.GameID,
 		ChallengeID:  payload.Context.ChallengeID,
 		SubmitterID:  payload.Context.SubmitterID,
+		PartFlags:    partFlags,
 	}, judgescript.DefaultTimeout)
 
 	data := webmodels.AdminTestJudgeScriptResult{
@@ -80,6 +107,7 @@ func AdminTestJudgeScript(c *gin.Context) {
 		Parts:      result.Meta.Parts,
 		DecayMode:  result.Meta.DecayMode,
 		BloodMode:  result.Meta.BloodMode,
+		PartFlags:  partFlags,
 	}
 	if data.Logs == nil {
 		data.Logs = make([]string, 0)

@@ -241,8 +241,17 @@ export function ContainerManageView({
                 pending: t("container.flag.pending"),
                 success: {
                     render({ data: response }: { data: AxiosResponse }) {
-                        const flagContent = response.data.data.flag_content;
-                        copy(flagContent);
+                        const { flag_content: flagContent, part_flags: partFlags } = response.data.data;
+                        // 分段得分题目：按注入容器的环境变量格式复制全部 flag
+                        if (partFlags && Object.keys(partFlags).length > 0) {
+                            const lines = [`A1CTF_FLAG=${flagContent}`].concat(
+                                Object.keys(partFlags).sort().map((id) =>
+                                    `A1CTF_FLAG_${id.toUpperCase().replace(/[^A-Z0-9]/g, '_')}=${partFlags[id]}`)
+                            );
+                            copy(lines.join('\n'));
+                        } else {
+                            copy(flagContent);
+                        }
                         return t("container.flag.success")
                     }
                 },

@@ -4,6 +4,7 @@ import (
 	"a1ctf/src/db/models"
 	"a1ctf/src/tasks"
 	dbtool "a1ctf/src/utils/db_tool"
+	judgescript "a1ctf/src/utils/judge_script"
 	k8stool "a1ctf/src/utils/k8s_tool"
 	"fmt"
 	"log"
@@ -139,9 +140,10 @@ func UpdateLivingContainers() {
 				"team_hash": container.TeamHash,
 				"ingame_id": fmt.Sprintf("%d", container.InGameID),
 			},
-			Flag:     container.TeamFlag.FlagContent,
-			AllowWAN: container.Challenge.AllowWAN,
-			AllowDNS: container.Challenge.AllowDNS,
+			Flag:         container.TeamFlag.FlagContent,
+			ExtraFlagEnv: judgescript.PartFlagEnv(container.TeamFlag.PartFlags),
+			AllowWAN:     container.Challenge.AllowWAN,
+			AllowDNS:     container.Challenge.AllowDNS,
 		}
 
 		podStatus, _ := k8stool.CheckPodStatus(&pod)

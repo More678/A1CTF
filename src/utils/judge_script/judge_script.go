@@ -12,10 +12,13 @@
 //
 //	const PARTS = [
 //	    { id: "p1", name: "第一段", ratio: 0.3 },
-//	    { id: "p2", name: "第二段", ratio: 0.7 },
+//	    { id: "p2", name: "第二段", ratio: 0.7, flag: "flag{p2_[team_hash]}" },
 //	];
 //	const DECAY = "whole"; // whole: 按完整解出的队伍数衰减；part: 各段按自己的解出数单独衰减
 //	const BLOOD = "whole"; // whole: 最先交全所有分段的队伍得血分；part: 每段单独计算一二三血
+//
+// 分段可选 flag 字段：动态 Flag 题目会按它为每支队伍单独生成该段的 flag，注入容器环境变量
+// A1CTF_FLAG_<ID>（见 PartFlagEnvName），脚本里通过 ctx.part_flags[id] 读取。
 package judgescript
 
 import (
@@ -28,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -71,6 +75,8 @@ type Part struct {
 	ID    string  `json:"id"`
 	Name  string  `json:"name"`
 	Ratio float64 `json:"ratio"`
+	// Flag 该段的动态 flag 模板，为空表示该段 flag 由脚本自行判定
+	Flag string `json:"flag,omitempty"`
 }
 
 // Meta 从脚本顶层常量读出的分段配置。Parts 为空表示普通题目（judge 返回布尔值）。
@@ -92,9 +98,15 @@ type Context struct {
 	GameID       int64  `json:"game_id"`
 	ChallengeID  int64  `json:"challenge_id"`
 	SubmitterID  string `json:"submitter_id"`
+	// PartFlags 本队各分段的动态 flag（分段 id -> flag）
+	PartFlags map[string]string `json:"part_flags"`
 }
 
 func (c Context) toJSObject() map[string]interface{} {
+	partFlags := make(map[string]interface{}, len(c.PartFlags))
+	for k, v := range c.PartFlags {
+		partFlags[k] = v
+	}
 	return map[string]interface{}{
 		"flag":          c.Flag,
 		"team_flag":     c.TeamFlag,
@@ -106,6 +118,7 @@ func (c Context) toJSObject() map[string]interface{} {
 		"game_id":       c.GameID,
 		"challenge_id":  c.ChallengeID,
 		"submitter_id":  c.SubmitterID,
+		"part_flags":    partFlags,
 	}
 }
 
@@ -222,6 +235,7 @@ func readMeta(vm *goja.Runtime) (Meta, error) {
 	}
 
 	seen := make(map[string]bool)
+	seenEnv := make(map[string]string)
 	total := 0.0
 	for i, raw := range rawParts {
 		obj, ok := raw.(map[string]interface{})
@@ -238,6 +252,19 @@ func readMeta(vm *goja.Runtime) (Meta, error) {
 			return meta, fmt.Errorf("PARTS[%d].id %q is duplicated", i, id)
 		}
 		seen[id] = true
+		env := PartFlagEnvName(id)
+		if other, ok := seenEnv[env]; ok {
+			return meta, fmt.Errorf("PARTS[%d].id %q and %q map to the same environment variable %s", i, id, other, env)
+		}
+		seenEnv[env] = id
+		flagTemplate := ""
+		if rawFlag, exists := obj["flag"]; exists && rawFlag != nil {
+			str, ok := rawFlag.(string)
+			if !ok || len(strings.TrimSpace(str)) < 4 {
+				return meta, fmt.Errorf("PARTS[%d].flag must be a flag template of at least 4 characters", i)
+			}
+			flagTemplate = str
+		}
 		if !ok || ratio <= 0 || ratio > 1 || math.IsNaN(ratio) {
 			return meta, fmt.Errorf("PARTS[%d].ratio must be a number in (0, 1]", i)
 		}
@@ -245,7 +272,7 @@ func readMeta(vm *goja.Runtime) (Meta, error) {
 			name = id
 		}
 		total += ratio
-		meta.Parts = append(meta.Parts, Part{ID: id, Name: name, Ratio: ratio})
+		meta.Parts = append(meta.Parts, Part{ID: id, Name: name, Ratio: ratio, Flag: flagTemplate})
 	}
 	if math.Abs(total-1) > 1e-6 {
 		return meta, fmt.Errorf("the ratios in PARTS must add up to 1 (got %g)", total)
@@ -268,6 +295,45 @@ func readMeta(vm *goja.Runtime) (Meta, error) {
 		return meta, err
 	}
 	return meta, nil
+}
+
+// HasPartFlags 是否有分段声明了动态 flag 模板
+func (m Meta) HasPartFlags() bool {
+	for _, p := range m.Parts {
+		if p.Flag != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// PartFlagEnvName 分段 flag 注入容器时的环境变量名：A1CTF_FLAG_ 加大写的分段 id，
+// 字母数字以外的字符替换成下划线
+func PartFlagEnvName(partID string) string {
+	var b strings.Builder
+	b.WriteString("A1CTF_FLAG_")
+	for _, r := range strings.ToUpper(partID) {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
+}
+
+// PartFlagEnv 把分段 flag 转成容器环境变量（按分段 id 排序，保证顺序稳定）
+func PartFlagEnv(partFlags map[string]string) [][2]string {
+	ids := make([]string, 0, len(partFlags))
+	for id := range partFlags {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	env := make([][2]string, 0, len(ids))
+	for _, id := range ids {
+		env = append(env, [2]string{PartFlagEnvName(id), partFlags[id]})
+	}
+	return env
 }
 
 func toFloat(v interface{}) (float64, bool) {
