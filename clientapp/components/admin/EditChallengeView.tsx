@@ -26,7 +26,7 @@ import { Button } from "../ui/button";
 
 import { Bitcoin, CircleArrowLeft, Cloud, FileCode, Github, PlusCircle, Save, ScanBarcode, ShieldCheck, TableProperties, Trash2, Upload } from "lucide-react"
 
-import { JudgeScriptEditor } from 'components/admin/judge/JudgeScriptEditor';
+import { JudgeScriptEditor, useScriptFlagConfig } from 'components/admin/judge/JudgeScriptEditor';
 
 import { Binary, Bot, Bug, FileSearch, GlobeLock, HardDrive, MessageSquareLock, Radar, Smartphone, SquareCode } from "lucide-react"
 import { MacScrollbar } from "mac-scrollbar";
@@ -646,6 +646,9 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
     const flagTemplate = useWatch({ control: form.control, name: "judge_config.flag_template" });
 
     const flagType = useWatch({ control: form.control, name: "flag_type" });
+    // 评测脚本声明了 FLAG_TYPE / FLAG 时，Flag 类型和 Flag 由脚本决定
+    const scriptFlag = useScriptFlagConfig(form);
+    const { t: tScript } = useTranslation('judge_script');
     const { update: updateChallenge, dialog: poolConfirmDialog } = usePoolAwareChallengeUpdate();
 
     async function onSubmit(values: z.infer<typeof formSchema>) {
@@ -838,7 +841,7 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                                                 <div className="flex-1" />
                                                 <FormMessage className="text-[14px]" />
                                             </div>
-                                            <Select onValueChange={(e) => { field.onChange(e); onFlagTypeChange(form, e) }} value={field.value}>
+                                            <Select onValueChange={(e) => { field.onChange(e); onFlagTypeChange(form, e) }} value={field.value} disabled={!!scriptFlag.flagType}>
                                                 <FormControl>
                                                     <SelectTrigger>
                                                         <SelectValue placeholder={t("form.flag.placeholder")} />
@@ -863,7 +866,7 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                                                 </SelectContent>
                                             </Select>
                                             <FormDescription>
-                                                {t("form.flag.description")}
+                                                {scriptFlag.flagType ? tScript('form_lock.flag_type') : t("form.flag.description")}
                                             </FormDescription>
                                         </FormItem>
                                     )}
@@ -879,8 +882,11 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
                                                 <FormMessage className="text-[14px]" />
                                             </div>
                                             <FormControl>
-                                                <Input {...field} />
+                                                <Input {...field} disabled={scriptFlag.flag !== undefined} />
                                             </FormControl>
+                                            {scriptFlag.flag !== undefined && (
+                                                <FormDescription>{tScript('form_lock.flag')}</FormDescription>
+                                            )}
                                             <div className="flex flex-col text-[12px] text-foreground/60">
                                                 <Trans
                                                     ns='challenge_edit'

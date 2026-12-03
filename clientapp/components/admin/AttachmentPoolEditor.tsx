@@ -273,11 +273,12 @@ export function onAttachTypeChange(form: any, index: number, value: string) {
 }
 
 /** flag 类型切换时联动附件：选中动态Flag（附件池）=> 附件只保留一个附件池；离开 => 移除附件池 */
-export function onFlagTypeChange(form: any, value: string) {
+export function onFlagTypeChange(form: any, value: string, keepJudgeType = false) {
     const attachments: PoolFormAttachment[] = form.getValues("attachments") ?? [];
     const pools = attachments.filter((a) => a.attach_type === POOL_ATTACH_TYPE);
     if (value === POOL_FLAG_TYPE) {
-        form.setValue("judge_config.judge_type", "DYNAMIC");
+        // 评测脚本声明 FLAG_TYPE 时保持脚本匹配
+        if (!keepJudgeType) form.setValue("judge_config.judge_type", "DYNAMIC");
         if (pools.length !== 1 || attachments.length !== 1) {
             form.setValue("attachments", [pools[0] ?? { ...POOL_DEFAULT_ATTACHMENT, pool: [] }]);
         }

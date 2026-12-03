@@ -9,7 +9,7 @@
     "editor": {
         "label": "Judge script",
         "placeholder": "Write your judge script here",
-        "description": "The script must define judge(ctx). A normal challenge returns a boolean (true = correct, false = wrong); a challenge that declares PARTS returns the id of the matched part or false. A timeout (1 second), a thrown exception or an invalid return value is recorded as a judge error. See the template comments for available fields and helpers.",
+        "description": "The script must define judge(ctx). A normal challenge returns a boolean (true = correct, false = wrong); a challenge that declares PARTS returns the id of the matched part or false. A timeout (1 second), a thrown exception or an invalid return value is recorded as a judge error. See the template comments for available fields and helpers. A script can declare the challenge flag type and flag template with FLAG_TYPE (dynamic / static / attachment_pool) and FLAG; the matching form fields then follow the script.",
         "insert_template": "Insert template",
         "replace_title": "Replace current script",
         "replace_description": "Inserting a template replaces the script in the editor. Continue?",
@@ -75,5 +75,9 @@
         "flag_template": "Flag template",
         "example_flag": "Part flags used in this run, click one to use it as the submission",
         "regenerate": "Regenerate"
+    },
+    "form_lock": {
+        "flag_type": "Set by FLAG_TYPE in the judge script. Edit the script to change it.",
+        "flag": "Set by FLAG in the judge script. Edit the script to change it."
     }
 }

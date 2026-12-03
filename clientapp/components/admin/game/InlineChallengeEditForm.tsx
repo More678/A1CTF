@@ -36,7 +36,7 @@ import { Switch } from "components/ui/switch";
 import LazyThemedEditor from "components/modules/LazyThemedEditor";
 import useSWR from "swr";
 import { useTranslation } from "react-i18next";
-import { JudgeScriptEditor } from "components/admin/judge/JudgeScriptEditor";
+import { JudgeScriptEditor, useScriptFlagConfig } from "components/admin/judge/JudgeScriptEditor";
 import { AttachmentPoolEditor, onAttachTypeChange, onFlagTypeChange, refinePoolForm, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
 
 interface ContainerFormProps {
@@ -650,6 +650,9 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
     const flagTemplate = useWatch({ control: form.control, name: "judge_config.flag_template" });
 
     const flagType = useWatch({ control: form.control, name: "flag_type" });
+    // 评测脚本声明了 FLAG_TYPE 时，Flag 类型由脚本决定
+    const scriptFlag = useScriptFlagConfig(form);
+    const { t: tScript } = useTranslation('judge_script');
     const { update: updateChallenge, dialog: poolConfirmDialog } = usePoolAwareChallengeUpdate();
 
     async function onSubmit(values: z.infer<typeof formSchema>) {
@@ -817,7 +820,7 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
                                 <div className="flex-1" />
                                 <FormMessage className="text-[14px]" />
                             </div>
-                            <Select onValueChange={(e) => { field.onChange(e); onFlagTypeChange(form, e) }} value={field.value}>
+                            <Select onValueChange={(e) => { field.onChange(e); onFlagTypeChange(form, e) }} value={field.value} disabled={!!scriptFlag.flagType}>
                                 <FormControl>
                                     <SelectTrigger>
                                         <SelectValue placeholder="选择一个Flag类型" />
@@ -842,7 +845,9 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
                                 </SelectContent>
                             </Select>
                             <FormDescription>
-                                请务必正确选择 Flag 类型, 在动态 Flag 模式下平台回使用Leet为每只队伍生成不同但是看起来相似的 Flag, 请你不要使用过短的 Flag
+                                {scriptFlag.flagType
+                                    ? tScript('form_lock.flag_type')
+                                    : "请务必正确选择 Flag 类型, 在动态 Flag 模式下平台回使用Leet为每只队伍生成不同但是看起来相似的 Flag, 请你不要使用过短的 Flag"}
                             </FormDescription>
                         </FormItem>
                     )}

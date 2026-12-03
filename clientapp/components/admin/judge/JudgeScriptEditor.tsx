@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
     ChevronDown,
@@ -37,7 +38,10 @@ import {
     getJudgeScriptTemplate,
     JUDGE_SCRIPT_TEMPLATE_IDS,
     JudgeScriptTemplateId,
+    parseScriptFlagConfig,
+    ScriptFlagConfig,
 } from 'utils/judgeScriptTemplates';
+import { onFlagTypeChange } from 'components/admin/AttachmentPoolEditor';
 import { cn } from 'lib/utils';
 
 interface JudgeScriptEditorProps {
@@ -64,6 +68,41 @@ const TEMPLATE_ICONS: Record<JudgeScriptTemplateId, React.ReactNode> = {
     multi_part: <ListChecks size={18} />,
     multi_part_dynamic: <Container size={18} />,
 };
+
+/**
+ * 脚本匹配模式下，评测脚本里声明了 FLAG_TYPE / FLAG 时同步到表单的 flag_type / judge_config.flag_template，
+ * 返回脚本声明的值，表单据此锁定对应字段。
+ * syncFlagType 为 false 时（比赛内题目设置，Flag 类型不在表单里）只同步 flag 模板。
+ */
+export function useScriptFlagConfig(form: any, syncFlagType = true): ScriptFlagConfig {
+    const [judgeType, script] = useWatch({
+        control: form.control,
+        name: ['judge_config.judge_type', 'judge_config.judge_script'],
+    });
+    const config = useMemo(
+        () => (judgeType === 'SCRIPT' ? parseScriptFlagConfig(script) : {}),
+        [judgeType, script],
+    );
+
+    useEffect(() => {
+        if (!syncFlagType || !config.flagType) return;
+        if (form.getValues('flag_type') !== config.flagType) {
+            form.setValue('flag_type', config.flagType, { shouldValidate: true, shouldDirty: true });
+            onFlagTypeChange(form, config.flagType, true);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [config.flagType, syncFlagType]);
+
+    useEffect(() => {
+        if (config.flag === undefined) return;
+        if (form.getValues('judge_config.flag_template') !== config.flag) {
+            form.setValue('judge_config.flag_template', config.flag, { shouldValidate: true, shouldDirty: true });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [config.flag]);
+
+    return config;
+}
 
 /**
  * 评测脚本编辑器：预设模板、代码编辑和测试运行。

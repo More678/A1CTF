@@ -305,6 +305,27 @@ function judge(ctx) { return ctx.part_flags["a-1"] === ctx.flag ? "a-1" : false;
 	}
 }
 
+func TestFlagMeta(t *testing.T) {
+	meta, err := Inspect(`const FLAG_TYPE = "dynamic"; const FLAG = "flag{[team_hash]}"; function judge(ctx) { return ctx.flag === ctx.flag_template; }`)
+	if err != nil || meta.FlagType != FlagTypeDynamic || meta.Flag != "flag{[team_hash]}" {
+		t.Fatalf("unexpected meta %+v err=%v", meta, err)
+	}
+	if meta, err := Inspect(`function judge(ctx) { return true; }`); err != nil || meta.FlagType != "" || meta.Flag != "" {
+		t.Fatalf("expected empty flag meta, got %+v err=%v", meta, err)
+	}
+	for _, script := range []string{
+		`const FLAG_TYPE = "pool"; function judge(ctx) { return true; }`,
+		`const FLAG = "x"; function judge(ctx) { return true; }`,
+		`const FLAG = 1234; function judge(ctx) { return true; }`,
+		`const FLAG_TYPE = "attachment_pool"; const FLAG = "flag{abc}"; function judge(ctx) { return true; }`,
+		`const FLAG_TYPE = "static"; const PARTS = [{ id: "a", ratio: 1, flag: "flag{a}" }]; function judge(ctx) { return false; }`,
+	} {
+		if _, err := Inspect(script); err == nil {
+			t.Fatalf("expected error for %s", script)
+		}
+	}
+}
+
 func TestPartsMeta(t *testing.T) {
 	script := `const PARTS = [{ id: "a", name: "A", ratio: 0.25 }, { id: "b", ratio: 0.75 }];
 const DECAY = "part";

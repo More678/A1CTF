@@ -17,6 +17,11 @@
 //	const DECAY = "whole"; // whole: 按完整解出的队伍数衰减；part: 各段按自己的解出数单独衰减
 //	const BLOOD = "whole"; // whole: 最先交全所有分段的队伍得血分；part: 每段单独计算一二三血
 //
+// 脚本也可以声明题目的 Flag 类型和 flag 模板，声明后题目表单里不再需要单独设置：
+//
+//	const FLAG_TYPE = "dynamic"; // dynamic / static / attachment_pool
+//	const FLAG = "flag{[team_hash]}"; // 即 ctx.flag_template，动态 Flag 按它为每队生成 flag
+//
 // 分段可选 flag 字段：动态 Flag 题目会按它为每支队伍单独生成该段的 flag，注入容器环境变量
 // A1CTF_FLAG_<ID>（见 PartFlagEnvName），脚本里通过 ctx.part_flags[id] 读取。
 package judgescript
@@ -59,6 +64,11 @@ const (
 	ModeWhole = "whole"
 	// ModePart 每个分段单独计算
 	ModePart = "part"
+
+	// FLAG_TYPE 常量的取值
+	FlagTypeDynamic        = "dynamic"
+	FlagTypeStatic         = "static"
+	FlagTypeAttachmentPool = "attachment_pool"
 )
 
 var (
@@ -84,6 +94,10 @@ type Meta struct {
 	Parts     []Part `json:"parts,omitempty"`
 	DecayMode string `json:"decay_mode,omitempty"`
 	BloodMode string `json:"blood_mode,omitempty"`
+	// FlagType 脚本 FLAG_TYPE 常量声明的 Flag 类型，为空表示沿用题目设置
+	FlagType string `json:"flag_type,omitempty"`
+	// Flag 脚本 FLAG 常量声明的 flag 模板，为空表示沿用题目设置
+	Flag string `json:"flag,omitempty"`
 }
 
 // Context 传给脚本 judge(ctx) 的参数
@@ -198,13 +212,65 @@ func Inspect(script string) (Meta, error) {
 	return meta, err
 }
 
-// readMeta 读取并校验脚本顶层的 PARTS / DECAY / BLOOD 常量（需在 RunProgram 之后调用）
+// readMeta 读取并校验脚本顶层的 PARTS / DECAY / BLOOD / FLAG_TYPE / FLAG 常量（需在 RunProgram 之后调用）
 func readMeta(vm *goja.Runtime) (Meta, error) {
-	meta := Meta{}
-
 	readGlobal := func(name string) (goja.Value, error) {
 		return vm.RunString("typeof " + name + " === 'undefined' ? undefined : " + name)
 	}
+
+	flagType, flag, err := readFlagMeta(readGlobal)
+	if err != nil {
+		return Meta{}, err
+	}
+	meta, err := readPartsMeta(readGlobal)
+	meta.FlagType = flagType
+	meta.Flag = flag
+	if err != nil {
+		return meta, err
+	}
+	if meta.HasPartFlags() && flagType != "" && flagType != FlagTypeDynamic {
+		return meta, fmt.Errorf("part flag templates in PARTS require FLAG_TYPE = \"%s\"", FlagTypeDynamic)
+	}
+	return meta, nil
+}
+
+// readFlagMeta 读取 FLAG_TYPE / FLAG 常量
+func readFlagMeta(readGlobal func(string) (goja.Value, error)) (string, string, error) {
+	flagTypeValue, err := readGlobal("FLAG_TYPE")
+	if err != nil {
+		return "", "", err
+	}
+	flagValue, err := readGlobal("FLAG")
+	if err != nil {
+		return "", "", err
+	}
+
+	flagType := ""
+	if !goja.IsUndefined(flagTypeValue) {
+		str, ok := flagTypeValue.Export().(string)
+		if !ok || (str != FlagTypeDynamic && str != FlagTypeStatic && str != FlagTypeAttachmentPool) {
+			return "", "", fmt.Errorf("FLAG_TYPE must be \"%s\", \"%s\" or \"%s\"", FlagTypeDynamic, FlagTypeStatic, FlagTypeAttachmentPool)
+		}
+		flagType = str
+	}
+
+	flag := ""
+	if !goja.IsUndefined(flagValue) {
+		str, ok := flagValue.Export().(string)
+		if !ok || len(strings.TrimSpace(str)) < 4 {
+			return "", "", errors.New("FLAG must be a flag template of at least 4 characters")
+		}
+		if flagType == FlagTypeAttachmentPool {
+			return "", "", errors.New("FLAG cannot be used with FLAG_TYPE = \"attachment_pool\": the flags come from the attachment pool")
+		}
+		flag = str
+	}
+	return flagType, flag, nil
+}
+
+// readPartsMeta 读取并校验 PARTS / DECAY / BLOOD 常量
+func readPartsMeta(readGlobal func(string) (goja.Value, error)) (Meta, error) {
+	meta := Meta{}
 
 	partsValue, err := readGlobal("PARTS")
 	if err != nil {

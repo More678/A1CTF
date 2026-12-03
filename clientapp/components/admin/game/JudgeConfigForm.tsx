@@ -11,7 +11,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from 'components/ui/select';
 import { Switch } from 'components/ui/switch';
 import { useFieldArray, useWatch } from 'react-hook-form';
-import { JudgeScriptEditor } from 'components/admin/judge/JudgeScriptEditor';
+import { JudgeScriptEditor, useScriptFlagConfig } from 'components/admin/judge/JudgeScriptEditor';
 import dayjs from 'dayjs';
 import { ScanBarcode, FileCode, ClockArrowUp, PlusCircle, Trash2, AppWindowMac, PencilRulerIcon, X, CalendarClock } from 'lucide-react';
 import { DateTimePicker24h } from 'components/ui/data-time-picker';
@@ -41,6 +41,9 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
         control,
         name: [`judge_config.judge_type`, `judge_config.flag_template`, `challenge_id`],
     });
+
+    // 评测脚本声明了 FLAG 时 flag 模板由脚本决定（Flag 类型属于题库题目，这里不同步）
+    const scriptFlag = useScriptFlagConfig(form, false);
 
     // Hints 动态字段
     const {
@@ -135,8 +138,11 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                                 <FormMessage className="text-[14px]" />
                             </div>
                             <FormControl>
-                                <Input {...field} />
+                                <Input {...field} disabled={scriptFlag.flag !== undefined} />
                             </FormControl>
+                            {scriptFlag.flag !== undefined && (
+                                <FormDescription>{tScript('form_lock.flag')}</FormDescription>
+                            )}
                             <div className="flex flex-col text-[12px] text-foreground/60">
                                 <span>Flag支持模板变量</span>
                                 <span>[team_hash] 部分会被替换成队伍唯一标识符</span>

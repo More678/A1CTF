@@ -15,6 +15,29 @@ import (
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 )
 
+// scriptFlagTypes 脚本 FLAG_TYPE 常量取值到题目 Flag 类型的映射
+var scriptFlagTypes = map[string]models.FlagType{
+	judgescript.FlagTypeDynamic:        models.FlagTypeDynamic,
+	judgescript.FlagTypeStatic:         models.FlagTypeStatic,
+	judgescript.FlagTypeAttachmentPool: models.FlagTypeAttachmentPool,
+}
+
+// applyScriptFlagType 脚本匹配的题目在脚本里声明了 FLAG_TYPE 时，用它覆盖题目的 Flag 类型。
+// 需要在其他依赖 Flag 类型的校验之前调用；脚本本身的错误留给 validateJudgeScript 报告。
+func applyScriptFlagType(challenge *models.Challenge) {
+	cfg := challenge.JudgeConfig
+	if cfg == nil || cfg.JudgeType != models.JudgeTypeScript || cfg.JudgeScript == nil {
+		return
+	}
+	meta, err := judgescript.Inspect(*cfg.JudgeScript)
+	if err != nil {
+		return
+	}
+	if flagType, ok := scriptFlagTypes[meta.FlagType]; ok {
+		challenge.FlagType = flagType
+	}
+}
+
 // validateJudgeScript 校验评测模式和评测脚本，并把脚本中声明的分段配置写入 cfg。
 // flagType 为题目的 Flag 类型，分段动态 flag 只支持动态 Flag 题目。
 // 失败时返回错误信息（已翻译），成功返回空字符串。
@@ -37,6 +60,15 @@ func validateJudgeScript(c *gin.Context, cfg *models.JudgeConfig, flagType model
 		meta, err := judgescript.Inspect(*cfg.JudgeScript)
 		if err != nil {
 			return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "InvalidJudgeScript"}) + ": " + err.Error()
+		}
+		// 脚本声明的 Flag 类型必须和题目一致（题库题目保存时已经用 applyScriptFlagType 覆盖过）
+		if scriptType, ok := scriptFlagTypes[meta.FlagType]; ok && scriptType != flagType {
+			return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ScriptFlagTypeMismatch"})
+		}
+		// 脚本声明的 FLAG 就是 flag 模板
+		if meta.Flag != "" {
+			flag := meta.Flag
+			cfg.FlagTemplate = &flag
 		}
 		if meta.HasPartFlags() && flagType != models.FlagTypeDynamic {
 			return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "PartFlagRequiresDynamicFlag"})

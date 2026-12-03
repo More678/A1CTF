@@ -646,3 +646,7 @@ other = "Unknown judge mode"
 [PartFlagRequiresDynamicFlag]
 description = "Part flag templates in PARTS are only supported for dynamic flag challenges"
 other = "Part flag templates in PARTS are only supported for dynamic flag challenges"
+
+[ScriptFlagTypeMismatch]
+description = "The flag type declared by FLAG_TYPE in the judge script does not match the challenge. Change the judge script in the challenge library"
+other = "The flag type declared by FLAG_TYPE in the judge script does not match the challenge. Change the judge script in the challenge library"

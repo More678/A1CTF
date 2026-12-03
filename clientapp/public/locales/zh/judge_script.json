@@ -9,7 +9,7 @@
     "editor": {
         "label": "评测脚本",
         "placeholder": "在这里输入你的评测脚本",
-        "description": "脚本必须定义 judge(ctx) 函数：普通题目返回布尔值（true 判对，false 判错）；声明了 PARTS 的分段题目返回命中的分段 id 或 false。超时（1 秒）、抛异常或返回值不合法都会记为评测错误。可用参数和工具函数见模板里的注释。",
+        "description": "脚本必须定义 judge(ctx) 函数：普通题目返回布尔值（true 判对，false 判错）；声明了 PARTS 的分段题目返回命中的分段 id 或 false。超时（1 秒）、抛异常或返回值不合法都会记为评测错误。可用参数和工具函数见模板里的注释。脚本可以用 FLAG_TYPE（dynamic / static / attachment_pool）和 FLAG 常量声明题目的 Flag 类型和 flag 模板，声明后表单里对应字段由脚本决定。",
         "insert_template": "插入模板",
         "replace_title": "覆盖当前脚本",
         "replace_description": "插入模板会覆盖编辑器中现有的脚本，确定继续吗？",
@@ -75,5 +75,9 @@
         "flag_template": "flag 模板",
         "example_flag": "本次测试使用的分段 flag，点击填入提交内容",
         "regenerate": "重新生成"
+    },
+    "form_lock": {
+        "flag_type": "由评测脚本中的 FLAG_TYPE 决定，修改请编辑脚本",
+        "flag": "由评测脚本中的 FLAG 决定，修改请编辑脚本"
     }
 }

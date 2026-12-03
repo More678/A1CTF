@@ -646,3 +646,7 @@ other = "未知的评测模式"
 [PartFlagRequiresDynamicFlag]
 description = "只有动态 Flag 题目可以在 PARTS 中声明分段 flag 模板"
 other = "只有动态 Flag 题目可以在 PARTS 中声明分段 flag 模板"
+
+[ScriptFlagTypeMismatch]
+description = "评测脚本中 FLAG_TYPE 声明的 Flag 类型与题目不一致，请在题库中修改题目的评测脚本"
+other = "评测脚本中 FLAG_TYPE 声明的 Flag 类型与题目不一致，请在题库中修改题目的评测脚本"

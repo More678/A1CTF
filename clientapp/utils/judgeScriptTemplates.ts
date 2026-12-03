@@ -51,3 +51,36 @@ export function getJudgeScriptTemplate(id: JudgeScriptTemplateId, language: stri
     const template = templates[id]
     return language?.startsWith('zh') ? template.zh : template.en
 }
+
+export type ScriptFlagType = 'FlagTypeDynamic' | 'FlagTypeStatic' | 'FlagTypeAttachmentPool'
+
+const SCRIPT_FLAG_TYPES: Record<string, ScriptFlagType> = {
+    dynamic: 'FlagTypeDynamic',
+    static: 'FlagTypeStatic',
+    attachment_pool: 'FlagTypeAttachmentPool',
+}
+
+/** 评测脚本里 FLAG_TYPE / FLAG 常量声明的 Flag 类型和 flag 模板，没有声明的字段为 undefined */
+export interface ScriptFlagConfig {
+    flagType?: ScriptFlagType
+    flag?: string
+}
+
+/**
+ * 从评测脚本中读出 FLAG_TYPE / FLAG 常量（只识别行首的字符串字面量声明），用于在表单里锁定对应字段。
+ * 以后端解析结果为准，这里只是界面提示。
+ */
+export function parseScriptFlagConfig(script: string | null | undefined): ScriptFlagConfig {
+    if (!script) return {}
+    const code = script.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    const read = (name: string) => {
+        const m = code.match(new RegExp('^\\s*(?:const|let|var)\\s+' + name + '\\s*=\\s*(["\'`])((?:\\\\.|(?!\\1)[^\\\\])*)\\1', 'm'))
+        return m ? m[2].replace(/\\(.)/g, '$1') : undefined
+    }
+    const config: ScriptFlagConfig = {}
+    const flagType = read('FLAG_TYPE')
+    if (flagType && SCRIPT_FLAG_TYPES[flagType]) config.flagType = SCRIPT_FLAG_TYPES[flagType]
+    const flag = read('FLAG')
+    if (flag !== undefined) config.flag = flag
+    return config
+}
