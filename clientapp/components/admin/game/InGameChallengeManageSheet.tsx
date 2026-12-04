@@ -63,17 +63,25 @@ export default function InGameChallengeManageSheet(
         }
     }, [challengeDetail])
 
+    // 每次打开都重新拉取，面板外的操作（上下线等）或其他管理员的修改不会被旧数据覆盖
+    const loadChallengeDetail = () => api.admin.getGameChallenge(gameID, challengeID).then((res) => {
+        setChallengeDetail(res.data.data)
+    })
+
     useEffect(() => {
-        if (isOpen && challengeDetail == undefined) {
-            api.admin.getGameChallenge(gameID, challengeID).then((res) => {
-                setChallengeDetail(res.data.data)
-            })
-        }
+        if (isOpen) loadChallengeDetail()
     }, [isOpen])
 
     const handleSubmit = (values: z.infer<typeof GameChallengeSchema>) => {
-        api.admin.updateGameChallenge(gameID, challengeID, values as any as AdminDetailGameChallenge).then(() => {
+        // 只提交改动过的字段，并带上读取时的 updated_at，后端据此拒绝覆盖别人的修改
+        const dirty = form.formState.dirtyFields as Record<string, unknown>
+        const payload: Record<string, unknown> = { updated_at: challengeDetail?.updated_at }
+        for (const key of Object.keys(dirty)) {
+            payload[key] = (values as Record<string, unknown>)[key]
+        }
+        api.admin.updateGameChallenge(gameID, challengeID, payload as AdminDetailGameChallenge).then(() => {
             toast.success(t("update_success"))
+            loadChallengeDetail()
         })
     }
 

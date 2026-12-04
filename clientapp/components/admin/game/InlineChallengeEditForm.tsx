@@ -35,6 +35,7 @@ import { UploadFileDialog } from "components/dialogs/UploadFileDialog";
 import { Switch } from "components/ui/switch";
 import LazyThemedEditor from "components/modules/LazyThemedEditor";
 import useSWR from "swr";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { JudgeScriptEditor, useScriptFlagConfig } from "components/admin/judge/JudgeScriptEditor";
 import { AttachmentPoolEditor, onAttachTypeChange, onFlagTypeChange, refinePoolForm, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
@@ -475,20 +476,30 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
 }
 
 export function InlineChallengeEditFormWrapper({ challenge_id }: { challenge_id: number }) {
-    const { data: challengeInfo = null } = useSWR<AdminChallengeConfig>(
+    const { data: challengeInfo = null, mutate } = useSWR<AdminChallengeConfig>(
         `/api/admin/challenge/${challenge_id}`,
         () => api.admin.getChallengeInfo(challenge_id).then((res => res.data.data))
     )
+    // 保存成功后刷新缓存并重新挂载表单，后续编辑基于最新数据
+    const [formKey, setFormKey] = useState(0)
 
     if (!challengeInfo) {
         return <></>
     }
 
-    return <InlineChallengeEditForm challengeInfo={challengeInfo} />
+    return (
+        <InlineChallengeEditForm
+            key={formKey}
+            challengeInfo={challengeInfo}
+            onSaved={() => mutate().then(() => setFormKey((k) => k + 1))}
+        />
+    )
 }
 
-export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: AdminChallengeConfig }) {
+export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeInfo: AdminChallengeConfig, onSaved?: () => void }) {
     const { t } = useTranslation("challenge_edit");
+    // 表单基于挂载时的数据，保存时带上那时的 updated_at；期间被别人修改过后端会拒绝覆盖
+    const [baseUpdatedAt] = useState(challengeInfo.updated_at);
 
     const categories: { [key: string]: any } = {
         "MISC": <Radar size={21} />,
@@ -677,11 +688,13 @@ export function InlineChallengeEditForm({ challengeInfo }: { challengeInfo: Admi
             description: values.description,
             judge_config: values.judge_config,
             name: values.name,
-            flag_type: values.flag_type
+            flag_type: values.flag_type,
+            updated_at: baseUpdatedAt,
         };
 
         updateChallenge(challengeInfo?.challenge_id ?? 0, finalData as AdminChallengeConfig, () => {
             toast.success("更新成功");
+            onSaved?.();
         })
     }
 

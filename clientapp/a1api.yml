@@ -4491,6 +4491,10 @@ components:
           type: string
         flag_type:
           $ref: '#/components/schemas/FlagType'
+        updated_at:
+          type: string
+          format: date-time
+          description: 读取时的修改时间，保存时带上用于检测覆盖保存
       required:
         - name
         - description
@@ -4573,6 +4577,10 @@ components:
           format: double
         enable_blood_reward:
           type: boolean
+        updated_at:
+          type: string
+          format: date-time
+          description: 读取时的修改时间，保存时带上用于检测覆盖保存
     AddGameChallengePayload:
       type: object
       properties:

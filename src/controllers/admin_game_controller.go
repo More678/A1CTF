@@ -298,6 +298,7 @@ func AdminGetGame(c *gin.Context) {
 			"visible":             gc.Visible,
 			"minimal_score":       gc.MinimalScore,
 			"enable_blood_reward": gc.BloodRewardEnabled,
+			"updated_at":          gc.UpdatedAt,
 		})
 	}
 
@@ -330,6 +331,7 @@ func AdminGetGameChallenge(c *gin.Context) {
 		"minimal_score":       gc.MinimalScore,
 		"difficulty":          gc.Difficulty,
 		"enable_blood_reward": gc.BloodRewardEnabled,
+		"updated_at":          gc.UpdatedAt,
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -375,6 +377,18 @@ func AdminUpdateGameChallenge(c *gin.Context) {
 
 	shouldSendNotice := false
 	noticeData := []string{}
+
+	// 乐观锁：前端带上读取时的 updated_at，与数据库不一致说明期间被别人修改过，拒绝覆盖
+	if raw, ok := payload["updated_at"].(string); ok && raw != "" {
+		readAt, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil || !readAt.Equal(existingGameChallenge.UpdatedAt) {
+			c.JSON(http.StatusPreconditionFailed, gin.H{
+				"code":    412,
+				"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ChallengeModifiedByOthers"}),
+			})
+			return
+		}
+	}
 
 	// 检测新增的Hint（如果payload中包含hints字段）
 	if hintsData, hasHints := payload["hints"]; hasHints {
@@ -424,16 +438,18 @@ func AdminUpdateGameChallenge(c *gin.Context) {
 	updateFields := make([]string, 0)
 
 	// 根据payload中的字段动态构建更新数据
+	scoreChanged := false
 	if totalScore, ok := payload["total_score"]; ok {
 		updateData["total_score"] = totalScore
 
 		existingGameChallenge.TotalScore = totalScore.(float64)
 
 		updateFields = append(updateFields, "total_score")
+		scoreChanged = true
 	}
 
-	// 比赛开始前，题目的 cur_store 永远等于总分
-	if game.StartTime.Before(time.Now().UTC()) {
+	// 比赛开始前，题目的 cur_score 永远等于总分；比赛开始后由计分任务按解题数重新计算，这里不动
+	if scoreChanged && game.StartTime.After(time.Now().UTC()) {
 		updateData["cur_score"] = existingGameChallenge.TotalScore
 		updateFields = append(updateFields, "cur_score")
 	}
@@ -506,9 +522,14 @@ func AdminUpdateGameChallenge(c *gin.Context) {
 	if len(updateFields) == 0 {
 		c.JSON(http.StatusOK, gin.H{
 			"code": 200,
+			"data": gin.H{"updated_at": existingGameChallenge.UpdatedAt},
 		})
 		return
 	}
+
+	updatedAt := time.Now().UTC().Truncate(time.Microsecond)
+	updateData["updated_at"] = updatedAt
+	updateFields = append(updateFields, "updated_at")
 
 	// 执行数据库更新
 	if err := dbtool.DB().Model(&models.GameChallenge{}).
@@ -527,6 +548,7 @@ func AdminUpdateGameChallenge(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"code": 200,
+		"data": gin.H{"updated_at": updatedAt},
 	})
 }
 

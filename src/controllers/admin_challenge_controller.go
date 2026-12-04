@@ -295,6 +295,19 @@ func AdminUpdateChallenge(c *gin.Context) {
 		return
 	}
 
+	// 乐观锁：前端带上读取时的 updated_at，与数据库不一致说明期间被别人修改过，拒绝覆盖
+	if !payload.UpdatedAt.IsZero() && !payload.UpdatedAt.Equal(existingChallenge.UpdatedAt) {
+		c.JSON(http.StatusPreconditionFailed, gin.H{
+			"code":    412,
+			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ChallengeModifiedByOthers"}),
+		})
+		return
+	}
+	// 前端不提交的字段保持原值，避免整行更新时被清空
+	payload.CreateTime = existingChallenge.CreateTime
+	payload.ContainerType = existingChallenge.ContainerType
+	payload.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
+
 	if err := attachmentpool.Validate(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    400,
@@ -367,6 +380,7 @@ func AdminUpdateChallenge(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
 		"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "Updated"}),
+		"data":    gin.H{"updated_at": payload.UpdatedAt},
 	})
 }
 

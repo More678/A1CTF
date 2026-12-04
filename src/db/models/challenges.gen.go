@@ -242,6 +242,8 @@ type Challenge struct {
 	AllowWAN        bool                   `gorm:"column:allow_wan;not null" json:"allow_wan"`
 	AllowDNS        bool                   `gorm:"column:allow_dns;not null" json:"allow_dns"`
 	FlagType        FlagType               `gorm:"column:flag_type" json:"flag_type"`
+	// UpdatedAt 只在管理员保存题目时更新，用于检测覆盖保存，不随其他写入自动更新
+	UpdatedAt time.Time `gorm:"column:updated_at;default:now();autoUpdateTime:false" json:"updated_at"`
 }
 
 // TableName Challenge's table name

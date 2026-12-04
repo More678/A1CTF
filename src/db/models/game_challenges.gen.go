@@ -77,6 +77,8 @@ type GameChallenge struct {
 
 	// PartScores 分段得分题目各分段的当前分数，普通题目为 nil
 	PartScores PartScores `gorm:"column:part_scores" json:"part_scores,omitempty"`
+	// UpdatedAt 只在管理员修改比赛题目设置时更新（计分任务更新分数时不变），用于检测覆盖保存
+	UpdatedAt time.Time `gorm:"column:updated_at;default:now();autoUpdateTime:false" json:"updated_at"`
 	// Challenge Challenge `gorm:"foreignKey:challenge_id;references:challenges.challenge_id"`
 }
 

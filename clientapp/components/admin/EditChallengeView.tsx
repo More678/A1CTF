@@ -34,6 +34,7 @@ import { AdminChallengeConfig } from "utils/A1API";
 import { api } from "utils/ApiHelper";
 import { toast } from 'react-toastify/unstyled';
 import { useNavigate } from "react-router";
+import { useState } from "react";
 import { UploadFileDialog } from "components/dialogs/UploadFileDialog";
 import { Switch } from "components/ui/switch";
 import { useTheme } from "next-themes";
@@ -484,7 +485,9 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
     );
 }
 
-export function EditChallengeView({ challenge_info, isCreate = false }: { challenge_info: AdminChallengeConfig, isCreate?: boolean }) {
+export function EditChallengeView({ challenge_info, isCreate = false, onSaved }: { challenge_info: AdminChallengeConfig, isCreate?: boolean, onSaved?: () => void }) {
+    // 表单基于挂载时的数据，保存时带上那时的 updated_at；期间被别人修改过后端会拒绝覆盖
+    const [baseUpdatedAt] = useState(challenge_info.updated_at);
 
     const { t } = useTranslation("challenge_edit")
 
@@ -673,7 +676,8 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
             description: values.description,
             judge_config: values.judge_config,
             name: values.name,
-            flag_type: values.flag_type
+            flag_type: values.flag_type,
+            updated_at: isCreate ? undefined : baseUpdatedAt,
         };
 
         if (isCreate) {
@@ -683,6 +687,7 @@ export function EditChallengeView({ challenge_info, isCreate = false }: { challe
         } else {
             updateChallenge(challenge_info.challenge_id!, finalData as AdminChallengeConfig, () => {
                 toast.success(t("success.update"));
+                onSaved?.();
             })
         }
     }
