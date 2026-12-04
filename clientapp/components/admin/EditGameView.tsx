@@ -26,6 +26,7 @@ import { useTheme } from 'next-themes';
 import { GameEventModule } from './game/GameEventModule';
 import { useTranslation } from 'react-i18next';
 import { WriteupManager } from './game/WriteupManager';
+import { useSWRConfig } from 'swr';
 
 export function EditGameView({ game_info }: { game_info: AdminFullGameInfo }) {
 
@@ -34,6 +35,7 @@ export function EditGameView({ game_info }: { game_info: AdminFullGameInfo }) {
     const { t } = useTranslation("game_manage")
 
     const navigate = useNavigate()
+    const { mutate } = useSWRConfig()
 
     const [formEdited, setFormEdited] = useState(false)
 
@@ -163,6 +165,8 @@ export function EditGameView({ game_info }: { game_info: AdminFullGameInfo }) {
             setFormEdited(false)
             formJsonRef.current = ""
             game_info.name = finalData.name
+            // 刷新比赛信息缓存：否则再次进入设置页时表单用的是保存前的旧数据，再保存会把阶段等设置还原
+            mutate(`/api/admin/game/${game_info.game_id}`)
         })
     }
 

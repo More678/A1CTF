@@ -1,11 +1,8 @@
 package models
 
 import (
-	"database/sql/driver"
-	"errors"
 	"time"
 
-	"github.com/bytedance/sonic"
 )
 
 const TableNamePartSolve = "part_solves"
@@ -29,25 +26,6 @@ type PartSolve struct {
 
 func (*PartSolve) TableName() string {
 	return TableNamePartSolve
-}
-
-// PartScores 分段题目各分段当前分数，part_id -> score
-type PartScores map[string]float64
-
-func (e PartScores) Value() (driver.Value, error) {
-	return sonic.Marshal(e)
-}
-
-func (e *PartScores) Scan(value interface{}) error {
-	if value == nil {
-		*e = nil
-		return nil
-	}
-	b, ok := value.([]byte)
-	if !ok {
-		return errors.New("type assertion to []byte failed")
-	}
-	return sonic.Unmarshal(b, e)
 }
 
 // JudgePartResult 分段得分题目的评测结果，以 JSON 存在 judges.judge_result 中

@@ -1208,6 +1208,12 @@ func InvalidateTeamFlags(gameID int64, challengeID int64) {
 }
 
 // InvalidateChallengeAttachments 清除题目附件缓存
+// InvalidateGameInfo 比赛设置修改后清除比赛信息和题目列表缓存（阶段时间、题目所属阶段会变）
+func InvalidateGameInfo(gameID int64) {
+	cachePool.Del(fmt.Sprintf("game_info_%d", gameID))
+	cachePool.Del(fmt.Sprintf("challenges_for_game_%d", gameID))
+}
+
 func InvalidateChallengeAttachments(challengeID int64) {
 	cachePool.Del(fmt.Sprintf("challenge_attachments_%d", challengeID))
 }

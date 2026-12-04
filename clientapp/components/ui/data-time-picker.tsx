@@ -49,7 +49,8 @@ export function DateTimePicker24h({ date, setDate = undefined, onDateSelect = un
     };
 
     return (
-        <Popover open={isOpen} onOpenChange={setIsOpen}>
+        // modal：在对话框里使用时，对话框会拦截弹出层外的滚轮事件，导致时、分列表无法用滚轮滚动
+        <Popover open={isOpen} onOpenChange={setIsOpen} modal>
             <PopoverTrigger asChild>
                 {trigger ?? <Button
                     variant="outline"
@@ -77,7 +78,7 @@ export function DateTimePicker24h({ date, setDate = undefined, onDateSelect = un
                     <div className="flex flex-col sm:flex-row sm:h-[300px] divide-y sm:divide-y-0 sm:divide-x">
                         <ScrollArea className="w-64 sm:w-auto">
                             <div className="flex sm:flex-col p-2">
-                                {hours.reverse().map((hour) => (
+                                {hours.map((hour) => (
                                     <Button
                                         key={hour}
                                         size="icon"

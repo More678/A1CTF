@@ -46,21 +46,23 @@ func BloodReward(game *models.Game, base float64, rank int32) float64 {
 // ComputePartScores 计算分段题目各段当前分数。
 // curScore 为按完整解出人数计算出的整题分数；partSolveCounts 为各段的解出队伍数（part_id -> count）。
 // 返回各段分数，以及分段题目的整题分数（各段分数之和）。
-func ComputePartScores(gc *models.GameChallenge, curScore float64, partSolveCounts map[string]int32) (models.PartScores, float64) {
+func ComputePartScores(gc *models.GameChallenge, curScore float64, partSolveCounts map[string]int32) (map[string]float64, float64) {
 	cfg := gc.JudgeConfig
-	scores := make(models.PartScores, len(cfg.Parts))
+	scores := make(map[string]float64, len(cfg.Parts))
 	total := 0.0
 	for _, part := range cfg.Parts {
-		var score float64
-		if cfg.DecayMode == models.PartModePart {
-			score = DynamicScore(gc.TotalScore*part.Ratio, gc.MinimalScore*part.Ratio, gc.Difficulty, partSolveCounts[part.ID])
-		} else {
-			score = math.Floor(curScore * part.Ratio)
-		}
+		score := partScore(gc, part, curScore, partSolveCounts[part.ID])
 		scores[part.ID] = score
 		total += score
 	}
 	return scores, total
+}
+
+func partScore(gc *models.GameChallenge, part models.JudgePart, curScore float64, solveCount int32) float64 {
+	if gc.JudgeConfig.DecayMode == models.PartModePart {
+		return DynamicScore(gc.TotalScore*part.Ratio, gc.MinimalScore*part.Ratio, gc.Difficulty, solveCount)
+	}
+	return math.Floor(curScore * part.Ratio)
 }
 
 // WholeBloodEnabled 分段题目是否按「最先交全」发血分（普通题目也返回 true）
@@ -76,12 +78,27 @@ func SolveBaseScore(gc *models.GameChallenge) float64 {
 	return gc.CurScore
 }
 
-// PartScore 分段题目某一段的当前分数
-func PartScore(gc *models.GameChallenge, partID string) float64 {
-	if gc.PartScores == nil {
+// PartScore 分段题目某一段的当前分数，按当前的分值设置和解题数现算，不读缓存，修改分值后立即生效。
+// 整题衰减时按整题当前分数（cur_score）乘比例；按段衰减时按该段的解出队伍数计算。
+// partSolveCounts 为该题各段的解出队伍数（part_id -> count），见 CountPartSolves。
+func PartScore(gc *models.GameChallenge, partID string, partSolveCounts map[string]int32) float64 {
+	part := gc.JudgeConfig.FindPart(partID)
+	if part == nil {
 		return 0
 	}
-	return gc.PartScores[partID]
+	return partScore(gc, *part, gc.CurScore, partSolveCounts[partID])
+}
+
+// CountPartSolves 统计各题各段的解出队伍数：ingame_id -> part_id -> count
+func CountPartSolves(partSolves []models.PartSolve) map[int64]map[string]int32 {
+	counts := make(map[int64]map[string]int32)
+	for _, ps := range partSolves {
+		if counts[ps.IngameID] == nil {
+			counts[ps.IngameID] = make(map[string]int32)
+		}
+		counts[ps.IngameID][ps.PartID]++
+	}
+	return counts
 }
 
 // LoadValidPartSolves 读取比赛时间内、正常参赛队伍的分段解题记录（预加载 GameChallenge、Team、Solver），按解题时间升序
