@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useFieldArray, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify/unstyled";
-import { FileArchive, Files, ListChecks, ListX, PlusCircle, RefreshCcw, Trash2 } from "lucide-react";
+import { Download, FileArchive, Files, ListChecks, ListX, PlusCircle, RefreshCcw, Trash2 } from "lucide-react";
 
 import { Button } from "components/ui/button";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "components/ui/form";
@@ -12,8 +12,23 @@ import { Checkbox } from "components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "components/ui/table";
 import { ConfirmDialog, DialogOption } from "components/dialogs/ConfirmDialog";
-import { AdminChallengeConfig, AttachmentPoolAssignment } from "utils/A1API";
+import * as z from "zod";
+import { AdminChallengeConfig, Attachment as AttachmentConfig, AttachmentPoolAssignment } from "utils/A1API";
 import { api, createSkipGlobalErrorConfig } from "utils/ApiHelper";
+
+type PoolEntry = { file_id: string; flag: string; file_name?: string };
+
+/** 把下载到的 Blob 按指定文件名保存 */
+function saveBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 interface AttachmentPoolEditorProps {
     control: any;
@@ -31,13 +46,16 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
     const name = `attachments.${index}.pool`;
 
     const { fields, append, remove } = useFieldArray({ control, name });
-    const entries: { file_id: string; flag: string; file_name?: string }[] = useWatch({ control, name }) ?? [];
+    const watched: PoolEntry[] = useWatch({ control, name }) ?? [];
+    // 刚追加的条目在 useWatch 里可能还没更新，fields 在追加时就带着完整值（含原文件名），两者合并，以 useWatch 的编辑结果为准
+    const entries: PoolEntry[] = fields.map((f, i) => ({ ...(f as unknown as PoolEntry), ...watched[i] }));
 
     // 勾选的条目（按 useFieldArray 的 field.id 记录，删除后下标变化也不会错）
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const selectedCount = fields.filter((f) => selected.has(f.id)).length;
     const allSelected = fields.length > 0 && selectedCount === fields.length;
     const [importing, setImporting] = useState(false);
+    const [downloading, setDownloading] = useState(false);
     const archiveInput = useRef<HTMLInputElement>(null);
     const filesInput = useRef<HTMLInputElement>(null);
 
@@ -56,6 +74,10 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
             imported.forEach((e) => append({ file_id: e.file_id, flag: e.flag, file_name: e.file_name }));
             form.trigger(name);
             toast.success(t("attachment.pool.import_success", { count: imported.length }));
+            const skipped = res.data.skipped ?? [];
+            if (skipped.length > 0) {
+                toast.warning(t("attachment.pool.import_skipped", { count: skipped.length }), { autoClose: 15000 });
+            }
         }).finally(() => {
             setImporting(false);
             if (archiveInput.current) archiveInput.current.value = "";
@@ -86,7 +108,7 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
     };
 
     const removeSelected = () => removeEntries(
-        fields.flatMap((f, i) => (selected.has(f.id) ? [i] : [])),
+        selectedIndexes(),
         t("attachment.pool.remove_selected_confirm", { count: selectedCount }),
     );
 
@@ -94,6 +116,30 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
         fields.map((_, i) => i),
         t("attachment.pool.remove_all_confirm", { count: fields.length }),
     );
+
+    // 单个下载：取原文件内容，按导入时的原始文件名保存（下载接口响应头里是统一的中性文件名）
+    const downloadOne = (i: number) => {
+        const entry = entries[i];
+        if (!entry?.file_id) return;
+        api.instance.get(`/api/file/download/${entry.file_id}`, createSkipGlobalErrorConfig({ responseType: "blob" }))
+            .then((res) => saveBlob(res.data, entry.file_name || `${i + 1}_${entry.file_id}`))
+            .catch(() => toast.error(t("attachment.pool.download_failed")));
+    };
+
+    // 批量下载：打包成带 manifest.json 的 zip，格式和导入一致，可以直接再导入
+    const downloadEntries = (indexes: number[]) => {
+        const list = indexes.map((i) => entries[i]).filter((e) => e?.file_id);
+        if (list.length === 0) return;
+        setDownloading(true);
+        api.admin.exportAttachmentPool(
+            { entries: list.map((e) => ({ file_id: e.file_id, flag: e.flag, file_name: e.file_name })) },
+            createSkipGlobalErrorConfig(),
+        )
+            .then((res) => saveBlob(res.data, "attachment_pool.zip"))
+            .catch(() => toast.error(t("attachment.pool.download_failed")))
+            .finally(() => setDownloading(false));
+    };
+    const selectedIndexes = () => fields.flatMap((f, i) => (selected.has(f.id) ? [i] : []));
 
     const reassign = () => {
         if (!challengeId) return;
@@ -157,6 +203,16 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm">{t("attachment.pool.count", { count: fields.length })}</span>
                 <div className="flex-1" />
+                <Button type="button" variant="outline" size="sm" disabled={selectedCount === 0 || downloading}
+                    onClick={() => downloadEntries(selectedIndexes())}>
+                    <Download />
+                    {t("attachment.pool.download_selected", { count: selectedCount })}
+                </Button>
+                <Button type="button" variant="outline" size="sm" disabled={fields.length === 0 || downloading}
+                    onClick={() => downloadEntries(fields.map((_, i) => i))}>
+                    <Download />
+                    {t("attachment.pool.download_all")}
+                </Button>
                 <Button type="button" variant="outline" size="sm" disabled={selectedCount === 0} onClick={removeSelected}>
                     <ListX />
                     {t("attachment.pool.remove_selected", { count: selectedCount })}
@@ -176,34 +232,49 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead className="w-[40px]">
+                                <TableHead className="w-8 pr-0">
                                     <Checkbox checked={allSelected ? true : selectedCount > 0 ? "indeterminate" : false}
                                         onCheckedChange={(v) => setSelected(v === true ? new Set(fields.map((f) => f.id)) : new Set())} />
                                 </TableHead>
-                                <TableHead className="w-[60px]">#</TableHead>
-                                <TableHead>{t("attachment.pool.file_id")}</TableHead>
+                                <TableHead className="w-8 px-1 text-center">#</TableHead>
+                                <TableHead className="w-[45%]">{t("attachment.pool.file")}</TableHead>
                                 <TableHead>Flag</TableHead>
-                                <TableHead className="w-[60px]" />
+                                <TableHead className="w-[84px]" />
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {fields.map((field, i) => (
                                 <TableRow key={field.id} data-state={selected.has(field.id) ? "selected" : undefined}>
-                                    <TableCell>
+                                    <TableCell className="pr-0">
                                         <Checkbox checked={selected.has(field.id)} onCheckedChange={(v) => toggle(field.id, v === true)} />
                                     </TableCell>
-                                    <TableCell>{i + 1}</TableCell>
-                                    <TableCell>
-                                        <Input {...form.register(`${name}.${i}.file_id`)} className="font-mono text-xs"
-                                            placeholder={t("attachment.pool.file_id")} />
-                                        {entries[i]?.file_name && (
-                                            <span className="block truncate text-xs text-muted-foreground" title={entries[i].file_name}>{entries[i].file_name}</span>
+                                    <TableCell className="px-1 text-center text-xs text-muted-foreground">{i + 1}</TableCell>
+                                    <TableCell className="max-w-0">
+                                        {entries[i]?.file_name ? (
+                                            // 导入的条目：显示原始文件名，文件ID放在下面
+                                            <div className="flex flex-col min-w-0">
+                                                <span className="truncate text-sm font-medium" title={entries[i].file_name}>{entries[i].file_name}</span>
+                                                <span className="truncate font-mono text-[11px] text-muted-foreground" title={entries[i].file_id}>{entries[i].file_id}</span>
+                                            </div>
+                                        ) : (
+                                            // 手动添加或记录原文件名之前导入的条目：可编辑文件ID
+                                            <div className="flex flex-col gap-1 min-w-0">
+                                                <Input {...form.register(`${name}.${i}.file_id`)} className="font-mono text-xs"
+                                                    placeholder={t("attachment.pool.file_id")} />
+                                                {entries[i]?.file_id && (
+                                                    <span className="truncate text-[11px] text-muted-foreground">{t("attachment.pool.no_file_name")}</span>
+                                                )}
+                                            </div>
                                         )}
                                     </TableCell>
                                     <TableCell>
                                         <Input {...form.register(`${name}.${i}.flag`)} className="font-mono text-xs" />
                                     </TableCell>
-                                    <TableCell>
+                                    <TableCell className="whitespace-nowrap">
+                                        <Button type="button" size="icon" variant="ghost" disabled={!entries[i]?.file_id}
+                                            title={t("attachment.pool.download")} onClick={() => downloadOne(i)}>
+                                            <Download />
+                                        </Button>
                                         <Button type="button" size="icon" variant="ghost" onClick={() => {
                                             remove(i);
                                             toggle(field.id, false);
@@ -422,4 +493,61 @@ export function refinePoolForm(
             ctx.addIssue({ code: "custom", path: ["attachments", i, "pool"], message: t("attachment.pool.error.empty") });
         }
     });
+}
+
+/** 比赛「基本设置」页：Flag 类型和附件池属于题库题目，表单里也按题库题目的格式保存附件列表 */
+export function libraryFlagFormSchema(t: (key: string) => string) {
+    return {
+        flag_type: z.enum(["FlagTypeDynamic", "FlagTypeStatic", "FlagTypeAttachmentPool"]),
+        attachments: z.array(
+            z.object({
+                attach_hash: z.string().nullable(),
+                attach_name: z.string().min(2, { message: t("attachment.error.name") }),
+                attach_type: z.enum(["STATICFILE", "DYNAMICFILE", "REMOTEFILE", "ATTACHMENTPOOR"]),
+                attach_url: z.string().nullable(),
+                download_hash: z.string().nullable(),
+                generate_script: z.string().nullable(),
+                pool: z.array(z.object({
+                    file_id: z.string().min(1, { message: t("attachment.pool.error.file_id") }),
+                    flag: z.string().trim().min(1, { message: t("attachment.pool.error.flag") }),
+                    file_name: z.string().optional(),
+                })).optional(),
+            })
+        ),
+    };
+}
+
+/** 题库题目的附件转换成表单值（和题目编辑页一致） */
+export function toAttachmentFormValues(attachments: AttachmentConfig[] | undefined) {
+    return (attachments ?? []).map((e) => ({
+        attach_hash: e.attach_hash || "",
+        attach_name: e.attach_name || "",
+        attach_type: e.attach_type || "",
+        download_hash: "",
+        attach_url: e.attach_url || "",
+        generate_script: e.generate_script || "",
+        pool: e.pool ?? [],
+    }));
+}
+
+/**
+ * 把表单里的 Flag 类型和附件池写回题库题目：以最新的题库数据为准，只替换 Flag 类型和附件池附件，
+ * 普通附件保留题库里的（可能刚在「题目设置」页改过）。
+ * 原来是附件池题目、题库的 flag 模板为空时，用比赛里填的 flag 模板，避免切回动态/静态 Flag 时校验不通过。
+ */
+export function mergeLibraryFlagConfig(
+    latest: AdminChallengeConfig,
+    values: { flag_type: string; attachments: PoolFormAttachment[]; judge_config?: { flag_template?: string } },
+): AdminChallengeConfig {
+    const others = (latest.attachments ?? []).filter((a) => a.attach_type !== POOL_ATTACH_TYPE);
+    const pool = values.flag_type === POOL_FLAG_TYPE ? values.attachments.filter((a) => a.attach_type === POOL_ATTACH_TYPE) : [];
+    return {
+        ...latest,
+        flag_type: values.flag_type as AdminChallengeConfig["flag_type"],
+        attachments: [...others, ...pool] as AttachmentConfig[],
+        judge_config: {
+            ...latest.judge_config,
+            flag_template: latest.judge_config?.flag_template || values.judge_config?.flag_template || "",
+        },
+    };
 }

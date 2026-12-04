@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"regexp"
@@ -187,7 +188,14 @@ func AdminCreateChallenge(c *gin.Context) {
 	payload.CreateTime = time.Now().UTC()
 	payload.ChallengeID = nil
 
-	if err := dbtool.DB().Create(&payload).Error; err != nil {
+	if err := dbtool.DB().Transaction(func(tx *gorm.DB) error { return createChallengeWithSlug(tx, &payload) }); err != nil {
+		if errors.Is(err, errSlugInvalid) || errors.Is(err, errSlugExists) {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"code":    400,
+				"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: err.Error()}),
+			})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"code":    500,
 			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FailedToCreateChallenge"}),
@@ -200,6 +208,7 @@ func AdminCreateChallenge(c *gin.Context) {
 		"code": 200,
 		"data": gin.H{
 			"challenge_id": payload.ChallengeID,
+			"slug":         payload.Slug,
 			"create_at":    payload.CreateTime,
 		},
 	})
@@ -306,6 +315,23 @@ func AdminUpdateChallenge(c *gin.Context) {
 	// 前端不提交的字段保持原值，避免整行更新时被清空
 	payload.CreateTime = existingChallenge.CreateTime
 	payload.ContainerType = existingChallenge.ContainerType
+	// 没有提交标识时保持原值
+	if payload.Slug == "" {
+		payload.Slug = existingChallenge.Slug
+	}
+	if payload.Slug != existingChallenge.Slug {
+		if _, err := prepareChallengeSlug(dbtool.DB(), &payload); err != nil {
+			status, msg := http.StatusInternalServerError, "FailedToUpdateChallenge"
+			if errors.Is(err, errSlugInvalid) || errors.Is(err, errSlugExists) {
+				status, msg = http.StatusBadRequest, err.Error()
+			}
+			c.JSON(status, gin.H{
+				"code":    status,
+				"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: msg}),
+			})
+			return
+		}
+	}
 	payload.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
 
 	if err := attachmentpool.Validate(&payload); err != nil {

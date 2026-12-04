@@ -234,6 +234,8 @@ func (e *FlagType) Scan(value interface{}) error {
 type Challenge struct {
 	ChallengeID     *int64                 `gorm:"column:challenge_id;primaryKey;autoIncrement:true" json:"challenge_id"`
 	Name            string                 `gorm:"column:name;not null" json:"name"`
+	// Slug 题库内唯一的标识，用作导出包里的目录名，格式见 utils/slug
+	Slug string `gorm:"column:slug;not null" json:"slug"`
 	Description     string                 `gorm:"column:description;not null" json:"description"`
 	Category        ChallengeCategory      `gorm:"column:category;not null" json:"category" binding:"required,oneof=WEB PWN REVERSE MISC CRYPTO PPC AI BLOCKCHAIN IOT MOBILE OSINT FORENSICS PENTEST OTHER"`
 	Attachments     AttachmentConfigs      `gorm:"column:attachments;not null" json:"attachments"`

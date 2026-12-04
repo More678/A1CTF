@@ -7,7 +7,7 @@
         "image": "镜像地址",
         "env": {
             "label": "环境变量",
-            "description": "键值对的形式, 用逗号隔开, 如: KEY=VALUE,KEY2=VALUE2, 支持<a>模板变量</a>"
+            "description": "键值对形式，用逗号隔开，如KEY=VALUE,KEY2=VALUE2。值中支持模板变量：[team_hash]、[team_name]、[game_id]、[uuid]、[random_string_N]，启动容器时替换为本队的值，[uuid]和[random_string_N]每次启动都会重新生成；用$(A1CTF_FLAG)引用本队flag，分段flag用$(A1CTF_FLAG_分段ID)"
         },
         "privileged": {
             "label": "特权容器",
@@ -92,7 +92,7 @@
         "add": "添加附件",
         "empty": "您还没有添加附件哦",
         "pool": {
-            "description": "每个条目是一个文件及其对应的Flag，系统按队伍分配其中一个（条目可以少于队伍数，分到同一条目的队伍Flag相同）。\n导入压缩包时，根目录的manifest.json（{\"文件名\": \"flag\"}）可指定Flag，否则使用文件名（去掉扩展名）作为Flag。选手下载时文件名统一为上面的附件名称。",
+            "description": "每个条目是一个文件及其对应的Flag，系统按队伍分配其中一个（条目可以少于队伍数，分到同一条目的队伍Flag相同）。\n导入压缩包时必须带manifest.json（{\"文件名\": \"flag\"}），只导入manifest.json中有记录、且压缩包里有同名文件的条目，缺任意一边的都会跳过；导入多个文件时使用文件名（去掉扩展名）作为Flag。选手下载时文件名统一为上面的附件名称。",
             "import_archive": "导入压缩包",
             "import_files": "导入多个文件",
             "remove_selected": "删除所选（{{count}}）",
@@ -100,7 +100,14 @@
             "remove_title": "删除条目",
             "remove_selected_confirm": "确定删除所选的{{count}}个条目？保存题目后生效",
             "remove_all_confirm": "确定删除全部{{count}}个条目？保存题目后生效",
+            "file": "文件",
+            "download": "下载",
+            "download_selected": "下载所选（{{count}}）",
+            "download_all": "下载全部",
+            "download_failed": "下载失败",
+            "no_file_name": "未记录原文件名，重新导入后显示",
             "add_entry": "添加条目",
+            "import_skipped": "跳过{{count}}个缺少文件或manifest.json记录的条目",
             "import_success": "已导入{{count}}个条目，请保存题目",
             "count": "共{{count}}个条目",
             "file_id": "文件ID",
@@ -137,6 +144,12 @@
             "description": "请填写题目名称",
             "error": "题目名称最短需要两个字符"
         },
+        "slug": {
+            "label": "标识",
+            "placeholder": "按名称自动生成",
+            "description": "题库内唯一，用作导出包里的目录名，只能包含小写字母、数字和连字符。修改后，以前导出的包再导入时会被当作新题",
+            "error": "只能包含小写字母、数字和连字符，不能以连字符开头或结尾，最长64个字符"
+        },
         "category": {
             "label": "题目类型",
             "description": "选择一个题目类别",
@@ -167,8 +180,7 @@
             "description": "请务必正确选择 Flag 类型, 在动态 Flag 模式下平台回使用Leet为每只队伍生成不同但是看起来相似的 Flag, 请你不要使用过短的 Flag",
             "info": "<span>Flag支持模板变量</span><span>[team_hash] 部分会被替换成队伍唯一标识符</span><span>[team_name] 部分会被替换成队伍名称</span><span>[game_id] 部分会被替换成比赛ID</span><span>[uuid] 部分会被替换成随机UUID</span><span>[random_string_??] 部分会被替换成随机字符串, 其中??表示字符串长度</span><span>如果你在题目设置中选择了动态Flag, 将会启用Leet进行反作弊</span><span>模板变量部分不会被Leet替换</span>",
             "pool": "动态Flag（附件池）",
-            "in_game_type": "Flag类型",
-            "in_game_type_description": "Flag类型属于题库题目，需要在题库中修改"
+            "in_game_type_description": "Flag类型和附件池属于题库题目，保存后会同步修改题库，所有使用这道题的比赛都会生效"
         }
     },
     "success": {

@@ -202,6 +202,27 @@ func IsIPv6(addr string) bool {
 	return ip.To4() == nil
 }
 
+// buildContainerEnv 组装容器环境变量：平台的 flag 变量（A1CTF_FLAG、分段的 A1CTF_FLAG_<ID>）放在最前面，
+// 这样自定义环境变量和启动命令里可以用 k8s 的 $(A1CTF_FLAG) 语法引用它们（k8s 只展开列表中排在前面的变量）。
+// 自定义环境变量中与 flag 变量同名的会被丢弃，避免覆盖平台注入的 flag。
+func buildContainerEnv(custom []corev1.EnvVar, flag string, extraFlagEnv [][2]string) []corev1.EnvVar {
+	env := make([]corev1.EnvVar, 0, 1+len(extraFlagEnv)+len(custom))
+	reserved := make(map[string]struct{}, 1+len(extraFlagEnv))
+	env = append(env, corev1.EnvVar{Name: "A1CTF_FLAG", Value: flag})
+	reserved["A1CTF_FLAG"] = struct{}{}
+	for _, e := range extraFlagEnv {
+		env = append(env, corev1.EnvVar{Name: e[0], Value: e[1]})
+		reserved[e[0]] = struct{}{}
+	}
+	for _, e := range custom {
+		if _, ok := reserved[e.Name]; ok {
+			continue
+		}
+		env = append(env, e)
+	}
+	return env
+}
+
 func CreatePod(podInfo *PodInfo) error {
 	clientset, err := GetClient()
 	if err != nil {
@@ -216,22 +237,10 @@ func CreatePod(podInfo *PodInfo) error {
 		container := corev1.Container{
 			Name:  containerName,
 			Image: c.Image,
-			Env:   []corev1.EnvVar{},
+			Env:   buildContainerEnv(c.Env, podInfo.Flag, podInfo.ExtraFlagEnv),
 		}
 		if len(c.Command) > 0 {
 			container.Command = c.Command
-		}
-		if len(c.Env) > 0 {
-			container.Env = c.Env
-		}
-
-		// add the flag env
-		container.Env = append(container.Env, corev1.EnvVar{
-			Name:  "A1CTF_FLAG",
-			Value: podInfo.Flag,
-		})
-		for _, env := range podInfo.ExtraFlagEnv {
-			container.Env = append(container.Env, corev1.EnvVar{Name: env[0], Value: env[1]})
 		}
 
 		if len(c.ExposePorts) > 0 {

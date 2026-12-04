@@ -635,6 +635,14 @@ other = "The imported files are too large or too many"
 description = "Failed to parse archive (zip only; manifest.json must be {\"file name\": \"flag\"}; file names must be unique)"
 other = "Failed to parse archive (zip only; manifest.json must be {\"file name\": \"flag\"}; file names must be unique)"
 
+[AttachmentPoolManifestMissing]
+description = "The archive has no manifest.json, so the flags of the files are unknown"
+other = "The archive has no manifest.json, so the flags of the files are unknown"
+
+[AttachmentPoolNoMatchedEntries]
+description = "No entries to import: only files listed in manifest.json and present in the archive are imported"
+other = "No entries to import: only files listed in manifest.json and present in the archive are imported"
+
 [JudgeScriptRequired]
 description = "A judge script is required in script match mode"
 other = "A judge script is required in script match mode"
@@ -674,3 +682,11 @@ other = "The import archive is invalid or missing files"
 [ImportFailed]
 description = "Import failed"
 other = "Import failed"
+
+[ChallengeSlugInvalid]
+description = "Slug may only contain lowercase letters, digits and hyphens, must not start or end with a hyphen, and is at most 64 characters"
+other = "Slug may only contain lowercase letters, digits and hyphens, must not start or end with a hyphen, and is at most 64 characters"
+
+[ChallengeSlugExists]
+description = "Slug is already used by another challenge"
+other = "Slug is already used by another challenge"

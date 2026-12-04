@@ -63,10 +63,21 @@ func HandleContainerStartTask(ctx context.Context, t *asynq.Task) error {
 		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
 	}
 
+	// 自定义环境变量支持和 flag 模板相同的模板变量，队伍名称从数据库读取
+	var team models.Team
+	if err := dbtool.DB().Select("team_name").Where("team_id = ?", task.TeamID).First(&team).Error; err != nil {
+		zaphelper.Logger.Warn("load team name for container env failed", zap.Error(err), zap.Int64("team_id", task.TeamID))
+	}
+	containers := renderContainerEnv(task.ContainerConfig, map[string]string{
+		"team_hash": task.TeamHash,
+		"team_name": team.TeamName,
+		"game_id":   fmt.Sprintf("%d", task.GameID),
+	})
+
 	podInfo := k8stool.PodInfo{
 		Name:       fmt.Sprintf("cl-%d-%s", task.InGameID, task.TeamHash),
 		TeamHash:   task.TeamHash,
-		Containers: task.ContainerConfig,
+		Containers: containers,
 		Labels: map[string]string{
 			"team_hash": task.TeamHash,
 			"ingame_id": fmt.Sprintf("%d", task.InGameID),

@@ -9,6 +9,10 @@ import oxlintPlugin from 'vite-plugin-oxlint';
 import viteCompression from 'vite-plugin-compression';
 
 export default defineConfig({
+  define: {
+    // 每次构建不同，拼到语言文件地址上，避免浏览器继续用旧版本的翻译
+    __BUILD_ID__: JSON.stringify(Date.now().toString(36)),
+  },
   resolve: {
     alias: {
       "@": resolve(__dirname, '/'),

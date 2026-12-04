@@ -68,7 +68,14 @@
         "importing": "Importing...",
         "export": "Export",
         "export_list": "Export list ({{count}})",
-        "import_game_success": "Imported game {{name}} with {{count}} challenges and {{notices}} notices",
-        "import_challenges_success": "Imported {{count}} challenges"
+        "done": "Import finished",
+        "failed": "Import failed",
+        "close": "Close",
+        "game_summary": "Created game {{name}} (hidden) with {{count}} challenges and {{notices}} notices",
+        "challenges_summary": "The pack contains {{count}} challenges",
+        "created": "Created",
+        "skipped": "Skipped (same as library)",
+        "renamed": "Created with new slug",
+        "renamed_list": "These slugs are used by different challenges in the library, so the challenges were created with a suffix:"
     }
 }

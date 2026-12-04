@@ -68,7 +68,14 @@
         "importing": "导入中...",
         "export": "导出",
         "export_list": "导出当前列表（{{count}}）",
-        "import_game_success": "已导入比赛{{name}}，共{{count}}道比赛题目、{{notices}}条公告",
-        "import_challenges_success": "已导入{{count}}道题目"
+        "done": "导入完成",
+        "failed": "导入失败",
+        "close": "关闭",
+        "game_summary": "已新建比赛{{name}}（默认隐藏），共{{count}}道比赛题目、{{notices}}条公告",
+        "challenges_summary": "题目包共{{count}}道题目",
+        "created": "新建",
+        "skipped": "跳过（与题库相同）",
+        "renamed": "改名新建",
+        "renamed_list": "以下题目的标识已被内容不同的题目占用，已加后缀新建："
     }
 }

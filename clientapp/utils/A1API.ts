@@ -334,6 +334,8 @@ export interface AdminTestJudgeScriptResult {
 
 export interface AdminChallengeConfig {
   attachments?: Attachment[];
+  /** 题库内唯一的标识，用作导出包里的目录名；新建时留空则按名称生成 */
+  slug?: string;
   category: ChallengeCategory;
   challenge_id?: number;
   allow_wan?: boolean;
@@ -2951,6 +2953,7 @@ export class Api<
       this.request<
         {
           challenge_id?: number;
+          slug?: string;
           /** @format date-time */
           create_at?: string;
         },
@@ -3056,6 +3059,12 @@ export class Api<
           data: {
             type: "game" | "challenges";
             challenge_count: number;
+            /** 新建到题库的题目数 */
+            created: number;
+            /** 与题库内容相同、直接复用的题目数 */
+            skipped: number;
+            /** 标识已被内容不同的题目占用、加后缀新建的题目 */
+            renamed: { from: string; to: string }[];
             /** @format int64 */
             game_id?: number;
             game_name?: string;
@@ -3077,8 +3086,26 @@ export class Api<
      * No description
      *
      * @tags admin
+     * @name ExportAttachmentPool
+     * @summary Download attachment pool entries as a zip (original file names + manifest.json)
+     * @request POST:/api/admin/challenge/pool/export
+     */
+    exportAttachmentPool: (data: { entries: AttachmentPoolEntry[] }, params: RequestParams = {}) =>
+      this.request<Blob, ErrorMessage>({
+        path: `/api/admin/challenge/pool/export`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "blob",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags admin
      * @name ImportAttachmentPool
-     * @summary Import attachment pool files (zip archive with optional manifest.json, or raw files)
+     * @summary Import attachment pool files (zip archive with manifest.json, or raw files)
      * @request POST:/api/admin/challenge/pool/import
      */
     importAttachmentPool: (data: FormData, params: RequestParams = {}) =>
@@ -3086,6 +3113,8 @@ export class Api<
         {
           code: number;
           data: AttachmentPoolImportEntry[];
+          /** 压缩包中缺少文件或 manifest 记录而未导入的名字 */
+          skipped?: string[];
         },
         ErrorMessage
       >({
