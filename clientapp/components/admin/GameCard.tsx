@@ -7,7 +7,8 @@ import { Label } from "components/ui/label";
 import { useGlobalVariableContext } from "contexts/GlobalVariableContext";
 import dayjs from "dayjs";
 import { FastAverageColor } from "fast-average-color";
-import { EyeClosed, Calendar, Settings, Calculator, Trash2, Pause, Play, Square, Plane, Copy } from "lucide-react";
+import { EyeClosed, Calendar, Settings, Calculator, Trash2, Pause, Play, Square, Plane, Copy, FileDown } from "lucide-react";
+import { downloadExport, exportGameURL } from "components/admin/ImportArchiveButton";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -203,6 +204,17 @@ export default function GameCard(
                                 data-tooltip-place="bottom"
                             >
                                 <Calculator className="h-4 w-4" />
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                className="backdrop-blur-sm bg-white/20 hover:bg-white/30 border-white/20 text-white h-9 w-9 p-0"
+                                onClick={() => downloadExport(exportGameURL(game.game_id))}
+                                data-tooltip-content={t("export")}
+                                data-tooltip-id="my-tooltip"
+                                data-tooltip-place="bottom"
+                            >
+                                <FileDown className="h-4 w-4" />
                             </Button>
                             <AlertConformer
                                 title={t("copy_title")}

@@ -360,6 +360,10 @@ func main() {
 			challengeGroup.GET("/:challenge_id/pool/assignments", controllers.AdminGetAttachmentPoolAssignments)
 
 			challengeGroup.POST("/search", controllers.AdminSearchChallenges)
+
+			// 导入导出
+			challengeGroup.GET("/export", controllers.AdminExportChallenges)
+			challengeGroup.POST("/import", controllers.AdminImport)
 		}
 
 		// 管理员用户管理接口
@@ -393,6 +397,8 @@ func main() {
 			gameGroup.PUT("/:game_id", controllers.PathParmsMiddlewareBuilder("G"), controllers.AdminUpdateGame)
 			gameGroup.DELETE("/:game_id", controllers.PathParmsMiddlewareBuilder("G"), controllers.AdminDeleteGame)
 			gameGroup.POST("/:game_id/copy", controllers.PathParmsMiddlewareBuilder("G"), controllers.AdminCopyGame)
+			gameGroup.GET("/:game_id/export", controllers.PathParmsMiddlewareBuilder("G"), controllers.AdminExportGame)
+			gameGroup.POST("/import", controllers.AdminImport)
 
 			// gamechallenges 操作接口
 			gameGroup.GET("/:game_id/challenge/:challenge_id", controllers.PathParmsMiddlewareBuilder("GC[Challenge]"), controllers.AdminGetGameChallenge)

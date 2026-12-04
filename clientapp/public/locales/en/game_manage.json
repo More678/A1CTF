@@ -51,5 +51,6 @@
   "copy": "Copy game",
   "copy_title": "Copy game",
   "copy_description": "Copies the settings, stages, groups and challenge list of \"{{name}}\" (including each challenge's judge config, scores, hints and visibility). Teams, submissions, solves and notices are not copied. The new game is hidden and gets new invite codes.",
-  "copy_success": "Created {{name}}"
+  "copy_success": "Created {{name}}",
+  "export": "Export game"
 }

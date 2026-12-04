@@ -662,3 +662,15 @@ other = "题目已被其他人修改，请刷新后再保存"
 [FailedToCopyGame]
 description = "复制比赛失败"
 other = "复制比赛失败"
+
+[ExportFailed]
+description = "导出失败"
+other = "导出失败"
+
+[ImportArchiveInvalid]
+description = "导入包格式不正确或文件缺失"
+other = "导入包格式不正确或文件缺失"
+
+[ImportFailed]
+description = "导入失败"
+other = "导入失败"

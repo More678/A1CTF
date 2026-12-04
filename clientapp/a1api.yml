@@ -1022,6 +1022,99 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
+  /api/admin/game/{game_id}/export:
+    get:
+      tags: [admin]
+      operationId: exportGame
+      summary: Export a game as a zip archive
+      description: 导出比赛设置、分组、题目列表、用到的题库题目以及附件、附件池、海报和图标文件
+      parameters:
+        - name: game_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Zip archive
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+  /api/admin/challenge/export:
+    get:
+      tags: [admin]
+      operationId: exportChallenges
+      summary: Export library challenges as a zip archive
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: 逗号分隔的题目 id
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Zip archive
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+  /api/admin/challenge/import:
+    post:
+      tags: [admin]
+      operationId: importArchive
+      summary: Import an exported game or challenge archive
+      description: 题目一律新建到题库；比赛包会新建比赛，名称加上 [copy] 前缀并默认隐藏。/api/admin/game/import 是同一个接口
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Imported
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code:
+                    type: integer
+                  data:
+                    type: object
+                    required: [type, challenge_count]
+                    properties:
+                      type:
+                        type: string
+                        enum: [game, challenges]
+                      challenge_count:
+                        type: integer
+                      game_id:
+                        type: integer
+                        format: int64
+                      game_name:
+                        type: string
+                      game_challenge_count:
+                        type: integer
+                      notice_count:
+                        type: integer
+        '400':
+          description: Invalid archive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
   /api/admin/game/{game_id}/challenge/{challenge_id}:
     get:
       tags: [admin]

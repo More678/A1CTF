@@ -8,6 +8,7 @@ import { UserGameSimpleInfo } from "utils/A1API";
 import { api } from "utils/ApiHelper";
 import { useNavigate } from "react-router";
 import GameCard from "./GameCard";
+import { ImportArchiveButton } from "./ImportArchiveButton";
 import { useTranslation } from "react-i18next";
 import useSWR from "swr";
 
@@ -60,13 +61,16 @@ export function AdminGameManagePage() {
                         </div>
                     </div>
 
-                    <Button
-                        variant="outline"
-                        onClick={() => navigate(`/admin/games/create`)}
-                    >
-                        <CirclePlus className="h-4 w-4" />
-                        {t("add_game")}
-                    </Button>
+                    <div className="flex gap-2">
+                        <ImportArchiveButton onImported={() => refreshGameList()} />
+                        <Button
+                            variant="outline"
+                            onClick={() => navigate(`/admin/games/create`)}
+                        >
+                            <CirclePlus className="h-4 w-4" />
+                            {t("add_game")}
+                        </Button>
+                    </div>
                 </div>
             </div>
 

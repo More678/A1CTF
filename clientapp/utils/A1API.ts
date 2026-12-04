@@ -3042,6 +3042,38 @@ export class Api<
       }),
 
     /**
+     * @description 题目一律新建到题库；比赛包会新建比赛，名称加上 [copy] 前缀并默认隐藏
+     *
+     * @tags admin
+     * @name ImportArchive
+     * @summary Import an exported game or challenge archive
+     * @request POST:/api/admin/challenge/import
+     */
+    importArchive: (data: FormData, params: RequestParams = {}) =>
+      this.request<
+        {
+          code: number;
+          data: {
+            type: "game" | "challenges";
+            challenge_count: number;
+            /** @format int64 */
+            game_id?: number;
+            game_name?: string;
+            game_challenge_count?: number;
+            notice_count?: number;
+          };
+        },
+        ErrorMessage
+      >({
+        path: `/api/admin/challenge/import`,
+        method: "POST",
+        body: data,
+        type: ContentType.FormData,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags admin

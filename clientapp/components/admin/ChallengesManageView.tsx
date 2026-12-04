@@ -1,6 +1,7 @@
 import { MacScrollbar } from "mac-scrollbar";
 import { Button } from "../ui/button";
-import { CirclePlus, Copy, GalleryVerticalEnd, Pencil, Search, Trash2 } from "lucide-react";
+import { CirclePlus, Copy, FileDown, GalleryVerticalEnd, Pencil, Search, Trash2 } from "lucide-react";
+import { downloadExport, exportChallengesURL, ImportArchiveButton } from "components/admin/ImportArchiveButton";
 import { useTheme } from "next-themes";
 
 import { useState } from "react";
@@ -76,13 +77,24 @@ export function ChallengesManageView() {
                         </div>
                     </div>
 
-                    <Button
-                        onClick={() => router(`/admin/challenges/create`)}
-                        variant="outline"
-                    >
-                        <CirclePlus className="h-4 w-4" />
-                        {t("dashboard.add")}
-                    </Button>
+                    <div className="flex gap-2">
+                        <ImportArchiveButton onImported={() => mutate()} />
+                        <Button
+                            variant="outline"
+                            disabled={filtedData.length === 0}
+                            onClick={() => downloadExport(exportChallengesURL(filtedData.map((chal) => chal.challenge_id)))}
+                        >
+                            <FileDown className="h-4 w-4" />
+                            {t("import_export.export_list", { count: filtedData.length })}
+                        </Button>
+                        <Button
+                            onClick={() => router(`/admin/challenges/create`)}
+                            variant="outline"
+                        >
+                            <CirclePlus className="h-4 w-4" />
+                            {t("dashboard.add")}
+                        </Button>
+                    </div>
                 </div>
             </div>
             <div className="flex-1 flex overflow-hidden">
@@ -173,6 +185,17 @@ export function ChallengesManageView() {
                                                     data-tooltip-place="bottom"
                                                 >
                                                     <Copy className="h-4 w-4" />
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-8 w-8 p-0 hover:bg-primary/10 hover:text-primary transition-all duration-200"
+                                                    onClick={() => downloadExport(exportChallengesURL([chal.challenge_id]))}
+                                                    data-tooltip-content={t("import_export.export")}
+                                                    data-tooltip-id="my-tooltip"
+                                                    data-tooltip-place="bottom"
+                                                >
+                                                    <FileDown className="h-4 w-4" />
                                                 </Button>
                                                 <Button
                                                     variant="ghost"

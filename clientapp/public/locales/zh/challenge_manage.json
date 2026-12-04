@@ -62,5 +62,13 @@
         "push_confirm": "会用当前表单中的评测方式、评测脚本和Flag模板覆盖题库题目的配置。其他比赛中的同一道题不受影响。确定吗？",
         "push_success": "已覆盖题库配置",
         "description": "比赛使用自己的一份评测配置，修改题库不会影响本场比赛"
+    },
+    "import_export": {
+        "import": "导入",
+        "importing": "导入中...",
+        "export": "导出",
+        "export_list": "导出当前列表（{{count}}）",
+        "import_game_success": "已导入比赛{{name}}，共{{count}}道比赛题目、{{notices}}条公告",
+        "import_challenges_success": "已导入{{count}}道题目"
     }
 }

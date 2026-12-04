@@ -62,5 +62,13 @@
         "push_confirm": "This overwrites the library challenge's judge mode, judge script and flag template with the values in this form. The same challenge in other games is not affected. Continue?",
         "push_success": "Library config overwritten",
         "description": "This game keeps its own copy of the judge config. Changing the library does not affect this game."
+    },
+    "import_export": {
+        "import": "Import",
+        "importing": "Importing...",
+        "export": "Export",
+        "export_list": "Export list ({{count}})",
+        "import_game_success": "Imported game {{name}} with {{count}} challenges and {{notices}} notices",
+        "import_challenges_success": "Imported {{count}} challenges"
     }
 }
