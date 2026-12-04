@@ -35,12 +35,18 @@ interface JudgeConfigFormProps {
 export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
     const { t } = useTranslation("challenge_manage")
     const { t: tScript } = useTranslation('judge_script');
+    const { t: tEdit } = useTranslation('challenge_edit');
 
-    // 根据评测类型动态渲染 flag / script 输入框
-    const [judgeType, flagTemplate, challengeId] = useWatch({
+    // 根据评测类型动态渲染 flag / script 输入框；flag_type 是题库题目的属性，这里只读
+    const [judgeType, flagTemplate, challengeId, flagType] = useWatch({
         control,
-        name: [`judge_config.judge_type`, `judge_config.flag_template`, `challenge_id`],
+        name: [`judge_config.judge_type`, `judge_config.flag_template`, `challenge_id`, `flag_type`],
     });
+    const flagTypeLabel: Record<string, string> = {
+        FlagTypeDynamic: tEdit('form.flag.dynamic'),
+        FlagTypeStatic: tEdit('form.flag.static'),
+        FlagTypeAttachmentPool: tEdit('form.flag.pool'),
+    };
 
     // 评测脚本声明了 FLAG 时 flag 模板由脚本决定（Flag 类型属于题库题目，这里不同步）
     const scriptFlag = useScriptFlagConfig(form, false);
@@ -66,6 +72,16 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
 
     return (
         <>
+            {flagType && (
+                <div className="flex flex-col gap-1 select-none">
+                    <span className="text-sm font-medium">{tEdit('form.flag.in_game_type')}</span>
+                    <div className="flex items-center h-9 rounded-md border border-border/50 bg-foreground/5 px-3 text-[14px] font-bold">
+                        {flagTypeLabel[flagType] ?? flagType}
+                    </div>
+                    <span className="text-[13px] text-muted-foreground">{tEdit('form.flag.in_game_type_description')}</span>
+                </div>
+            )}
+
             {/* 评测模式选择 */}
             <FormField
                 control={form.control}
@@ -126,7 +142,7 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
             {/* 脚本匹配模式下显示评测脚本编辑器 */}
 
             {/* flag 模板：动态 flag 生成和文字匹配都会用到，脚本里也能通过 ctx.flag_template 读取 */}
-            {(
+            {flagType !== 'FlagTypeAttachmentPool' && (
                 <FormField
                     control={form.control}
                     name={`judge_config.flag_template`}

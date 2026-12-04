@@ -390,6 +390,8 @@ export interface AdminDetailGameChallenge {
   /** @format double */
   difficulty?: number;
   enable_blood_reward?: boolean;
+  /** 题库题目的 Flag 类型，只读 */
+  flag_type?: FlagType;
   /**
    * 读取时的修改时间，保存时带上用于检测覆盖保存
    * @format date-time

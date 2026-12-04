@@ -57,6 +57,8 @@ type TestField = 'flag' | 'team_flag' | 'flag_template' | 'pool_flag' | 'team_ha
 
 const TEST_FIELDS: TestField[] = ['flag', 'team_flag', 'flag_template', 'pool_flag', 'team_hash', 'team_name'];
 
+const EXAMPLE_FLAG_DECL = 'const FLAG = "flag{example}";';
+
 const TEMPLATE_ICONS: Record<JudgeScriptTemplateId, React.ReactNode> = {
     static: <ScanBarcode size={18} />,
     attachment_pool: <Paperclip size={18} />,
@@ -88,7 +90,7 @@ export function useScriptFlagConfig(form: any, syncFlagType = true): ScriptFlagC
         if (!syncFlagType || !config.flagType) return;
         if (form.getValues('flag_type') !== config.flagType) {
             form.setValue('flag_type', config.flagType, { shouldValidate: true, shouldDirty: true });
-            onFlagTypeChange(form, config.flagType, true);
+            onFlagTypeChange(form, config.flagType);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [config.flagType, syncFlagType]);
@@ -128,17 +130,23 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
     // 上次测试生成的分段 flag，后续测试沿用，方便把其中一个填入提交内容再测
     const [partFlags, setPartFlags] = useState<Record<string, string>>({});
 
+    // 模板里的示例 FLAG 换成表单里已有的 flag，避免从文字匹配切到脚本匹配时把原来的 flag 覆盖掉
+    const templateWithFlag = (id: JudgeScriptTemplateId) => {
+        const script = getJudgeScriptTemplate(id, i18n.language);
+        return flagTemplate ? script.replace(EXAMPLE_FLAG_DECL, `const FLAG = ${JSON.stringify(flagTemplate)};`) : script;
+    };
+
     // 第一次切换到脚本模式且编辑器为空时，自动填入默认模板
     useEffect(() => {
         if (!value || value.trim() === '') {
-            onChange(getJudgeScriptTemplate(DEFAULT_JUDGE_SCRIPT_TEMPLATE, i18n.language));
+            onChange(templateWithFlag(DEFAULT_JUDGE_SCRIPT_TEMPLATE));
             setEditorKey((k) => k + 1);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const insertTemplate = (id: JudgeScriptTemplateId) => {
-        onChange(getJudgeScriptTemplate(id, i18n.language));
+        onChange(templateWithFlag(id));
         setEditorKey((k) => k + 1);
         setTestResult(null);
         setPartFlags({});
@@ -154,7 +162,7 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
 
     // 编辑器内容和某个模板（任一语言）完全一致时高亮该模板
     const isCurrentTemplate = (id: JudgeScriptTemplateId) =>
-        !!value && (value === getJudgeScriptTemplate(id, 'zh') || value === getJudgeScriptTemplate(id, 'en'));
+        !!value && (value === getJudgeScriptTemplate(id, 'zh') || value === getJudgeScriptTemplate(id, 'en') || value === templateWithFlag(id));
 
     const runTest = () => {
         setTestOpen(true);
@@ -227,6 +235,14 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
                 options={{ minimap: { enabled: false }, tabSize: 4, scrollBeyondLastLine: false }}
             />
             <FormDescription>{t('editor.description')}</FormDescription>
+
+            {/* Flag 模板变量：脚本模式下没有 Flag 输入框，说明放在脚本旁边 */}
+            <div className="flex flex-col gap-[2px] rounded-xl border border-border/50 px-4 py-3 text-[12px] text-foreground/60">
+                <span className="text-[13px] font-semibold text-foreground/80">{t('template_vars.title')}</span>
+                {(t('template_vars.lines', { returnObjects: true }) as string[]).map((line, i) => (
+                    <span key={i}>{line}</span>
+                ))}
+            </div>
 
             {/* 测试运行 */}
             <div className="flex flex-col rounded-xl border border-border/50">

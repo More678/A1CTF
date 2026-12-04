@@ -330,6 +330,7 @@ func AdminGetGameChallenge(c *gin.Context) {
 		"visible":             gc.Visible,
 		"minimal_score":       gc.MinimalScore,
 		"difficulty":          gc.Difficulty,
+		"flag_type":           gc.Challenge.FlagType,
 		"enable_blood_reward": gc.BloodRewardEnabled,
 		"updated_at":          gc.UpdatedAt,
 	}
@@ -478,17 +479,6 @@ func AdminUpdateGameChallenge(c *gin.Context) {
 					c.JSON(http.StatusBadRequest, gin.H{
 						"code":    400,
 						"message": msg,
-					})
-					return
-				}
-				// FlagTemplate 必须存在，且长度不少于3个字符（动态Flag（附件池）的 flag 来自附件池，不使用模板；
-				// 静态 flag 用脚本匹配时由脚本判定，也不强制要求模板）
-				isPool := len(flagTypes) > 0 && flagTypes[0] == models.FlagTypeAttachmentPool
-				isStaticScript := len(flagTypes) > 0 && flagTypes[0] == models.FlagTypeStatic && judgeConfig.JudgeType == models.JudgeTypeScript
-				if !isPool && !isStaticScript && (judgeConfig.FlagTemplate == nil || *judgeConfig.FlagTemplate == "" || len(*judgeConfig.FlagTemplate) < 4) {
-					c.JSON(http.StatusBadRequest, gin.H{
-						"code":    400,
-						"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "InvalidFlagTemplate"}),
 					})
 					return
 				}

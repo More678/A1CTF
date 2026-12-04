@@ -77,7 +77,19 @@
         "regenerate": "Regenerate"
     },
     "form_lock": {
-        "flag_type": "Set by FLAG_TYPE in the judge script. Edit the script to change it.",
-        "flag": "Set by FLAG in the judge script. Edit the script to change it."
+        "flag_type": "Set by FLAG_TYPE in the judge script. Edit the script to change it."
+    },
+    "template_vars": {
+        "title": "Flag template variables",
+        "lines": [
+            "The FLAG constant and the flag of each entry in PARTS are flag templates and support these variables:",
+            "[team_hash] is replaced with the team's unique identifier",
+            "[team_name] is replaced with the team name",
+            "[game_id] is replaced with the game ID",
+            "[uuid] is replaced with a random UUID",
+            "[random_string_??] is replaced with a random string, where ?? is its length",
+            "Dynamic-flag challenges generate each team's flag from the template with Leet enabled (template variables are not leeted); read it in the script via ctx.team_flag and ctx.part_flags",
+            "For other strings, utils.render_flag(s) replaces [team_hash], [team_name] and [game_id]; random variables only work in FLAG and PARTS"
+        ]
     }
 }

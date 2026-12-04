@@ -133,7 +133,7 @@ export default function InGameChallengeManageSheet(
                                     <SheetHeader className="p-0 mb-5">
                                         <SheetTitle>
                                             <div className="flex w-full items-center  h-[38px]">
-                                                <span className="font-bold text-2xl">{t("judge_and_hint")}</span>
+                                                <span className="font-bold text-2xl">{t("base")}</span>
                                             </div>
                                         </SheetTitle>
                                         <SheetDescription>

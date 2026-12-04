@@ -176,6 +176,25 @@ func TestUtils(t *testing.T) {
 	}
 }
 
+func TestRenderFlag(t *testing.T) {
+	ctx := Context{TeamHash: "abc", TeamName: "Team A", GameID: 7}
+	script := `function judge(ctx) { return ctx.flag === utils.render_flag("flag{[team_hash]_[game_id]_[team_name]}"); }`
+	res, err := run(t, script, Context{Flag: "flag{abc_7_Team A}", TeamHash: ctx.TeamHash, TeamName: ctx.TeamName, GameID: ctx.GameID})
+	if err != nil || !res.Correct {
+		t.Fatalf("expected AC (correct=%v err=%v)", res.Correct, err)
+	}
+	// 随机变量无法在评测时还原，必须报错而不是原样比较
+	for _, tpl := range []string{"flag{[uuid]}", "flag{[random_string_8]}"} {
+		if _, err := RenderFlag(tpl, ctx); err == nil {
+			t.Fatalf("%s: expected error", tpl)
+		}
+	}
+	// 顶层调用（Inspect 阶段没有队伍信息）不应导致校验失败
+	if err := Validate(`var X = utils.render_flag("flag{[team_hash]}"); function judge(ctx) { return true; }`); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+}
+
 // 前端内置的评测脚本模板，确保每个模板都能编译并按预期判定
 func TestBuiltinTemplates(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "clientapp", "utils", "judgeScriptTemplates")

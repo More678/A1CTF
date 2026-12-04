@@ -22,6 +22,9 @@
 //	const FLAG_TYPE = "dynamic"; // dynamic / static / attachment_pool
 //	const FLAG = "flag{[team_hash]}"; // 即 ctx.flag_template，动态 Flag 按它为每队生成 flag
 //
+// FLAG 和 PARTS[].flag 是 flag 模板，支持 [team_hash]、[team_name]、[game_id]、[uuid]、[random_string_??]。
+// 其他字符串可以用 utils.render_flag(s) 按当前队伍替换 [team_hash]、[team_name]、[game_id]。
+//
 // 分段可选 flag 字段：动态 Flag 题目会按它为每支队伍单独生成该段的 flag，注入容器环境变量
 // A1CTF_FLAG_<ID>（见 PartFlagEnvName），脚本里通过 ctx.part_flags[id] 读取。
 package judgescript
@@ -36,7 +39,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -196,7 +201,7 @@ func Inspect(script string) (Meta, error) {
 		return Meta{}, err
 	}
 
-	vm, _ := newRuntime()
+	vm, _ := newRuntime(Context{})
 	var meta Meta
 	_, err = runWithTimeout(vm, DefaultTimeout, func() (goja.Value, error) {
 		if _, err := vm.RunProgram(program); err != nil {
@@ -424,7 +429,7 @@ func Run(script string, ctx Context, timeout time.Duration) (Result, error) {
 		return result, err
 	}
 
-	vm, logs := newRuntime()
+	vm, logs := newRuntime(ctx)
 	var meta Meta
 	value, err := runWithTimeout(vm, timeout, func() (goja.Value, error) {
 		if _, err := vm.RunProgram(program); err != nil {
@@ -506,7 +511,23 @@ func runWithTimeout(vm *goja.Runtime, timeout time.Duration, fn func() (goja.Val
 	return value, err
 }
 
-func newRuntime() (*goja.Runtime, *[]string) {
+var randomTemplatePattern = regexp.MustCompile(`\[uuid\]|\[random_string_\d+\]`)
+
+// RenderFlag 按本次评测的队伍替换 flag 模板中的 [team_hash]、[team_name]、[game_id]。
+// [uuid]、[random_string_??] 每次生成都不同，只能写在 FLAG 和 PARTS[].flag 里由平台为每队生成，这里遇到会报错。
+func RenderFlag(template string, ctx Context) (string, error) {
+	if m := randomTemplatePattern.FindString(template); m != "" {
+		return "", fmt.Errorf("%s is random, declare it in FLAG or PARTS[].flag and read ctx.team_flag / ctx.part_flags instead", m)
+	}
+	r := strings.NewReplacer(
+		"[team_hash]", ctx.TeamHash,
+		"[team_name]", ctx.TeamName,
+		"[game_id]", strconv.FormatInt(ctx.GameID, 10),
+	)
+	return r.Replace(template), nil
+}
+
+func newRuntime(ctx Context) (*goja.Runtime, *[]string) {
 	vm := goja.New()
 	vm.SetMaxCallStackSize(maxCallStackSize)
 
@@ -534,13 +555,21 @@ func newRuntime() (*goja.Runtime, *[]string) {
 	_ = console.Set("error", logFunc)
 	_ = vm.Set("console", console)
 
-	_ = vm.Set("utils", newUtils(vm))
+	_ = vm.Set("utils", newUtils(vm, ctx))
 
 	return vm, &logs
 }
 
-func newUtils(vm *goja.Runtime) *goja.Object {
+func newUtils(vm *goja.Runtime, ctx Context) *goja.Object {
 	utils := vm.NewObject()
+
+	_ = utils.Set("render_flag", func(template string) string {
+		flag, err := RenderFlag(template, ctx)
+		if err != nil {
+			panic(vm.NewTypeError("render_flag: %v", err))
+		}
+		return flag
+	})
 
 	_ = utils.Set("md5", func(s string) string {
 		sum := md5.Sum([]byte(s))

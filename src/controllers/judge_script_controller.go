@@ -83,6 +83,18 @@ func validateJudgeScript(c *gin.Context, cfg *models.JudgeConfig, flagType model
 	default:
 		return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "InvalidJudgeType"})
 	}
+
+	// Flag 模板：动态 Flag 要用它为每队生成 flag，静态 Flag 文字匹配要用它比对，都必须填写；
+	// 附件池的 flag 来自附件池，静态 Flag 用脚本匹配时由脚本判定，可以不填
+	needTemplate := flagType != models.FlagTypeAttachmentPool &&
+		!(flagType == models.FlagTypeStatic && cfg.JudgeType == models.JudgeTypeScript)
+	if needTemplate && (cfg.FlagTemplate == nil || len(*cfg.FlagTemplate) < 4) {
+		// 脚本匹配时表单不显示 Flag 输入框，flag 模板要在脚本里用 FLAG 常量声明
+		if cfg.JudgeType == models.JudgeTypeScript {
+			return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ScriptFlagRequired"})
+		}
+		return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "InvalidFlagTemplate"})
+	}
 	return ""
 }
 

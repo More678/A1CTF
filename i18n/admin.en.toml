@@ -54,6 +54,10 @@ other = "Dynamic Flag requires container"
 description = "Flag must be at least 3 characters long"
 other = "Flag must be at least 3 characters long"
 
+[ScriptFlagRequired]
+description = "In script mode, declare the flag template with the FLAG constant in the judge script, e.g. const FLAG = \"flag{[team_hash]}\";"
+other = "In script mode, declare the flag template with the FLAG constant in the judge script, e.g. const FLAG = \"flag{[team_hash]}\";"
+
 [FailedToDeleteChallenge]
 description = "Failed to delete challenge"
 other = "Failed to delete challenge"

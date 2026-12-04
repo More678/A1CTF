@@ -156,7 +156,9 @@
             "static": "Static Flag (No Anti-Cheat)",
             "description": "Please make sure to choose the correct flag type. In dynamic flag mode, the platform will use Leet to generate different but similar flags for each team. Avoid using overly short flags.",
             "info": "<span>Flags support template variables</span><span>[team_hash] will be replaced with the team's unique identifier</span><span>[team_name] will be replaced with the team name</span><span>[game_id] will be replaced with the competition ID</span><span>[uuid] will be replaced with a random UUID</span><span>[random_string_??] will be replaced with a random string, where ?? indicates the length</span><span>If you choose Dynamic Flag in the challenge settings, Leet anti-cheat will be enabled</span><span>Template variable parts will not be replaced by Leet</span>",
-            "pool": "Dynamic Flag (Attachment Pool)"
+            "pool": "Dynamic Flag (Attachment Pool)",
+            "in_game_type": "Flag Type",
+            "in_game_type_description": "The flag type belongs to the library challenge. Change it in the challenge library."
         }
     },
     "success": {

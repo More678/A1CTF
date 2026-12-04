@@ -379,32 +379,30 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                                     </SelectTrigger>
                                 </FormControl>
                                 <SelectContent className="w-full flex">
-                                    <SelectContent className="w-full flex">
-                                        <SelectItem value="STATICFILE">
-                                            <div className="w-full flex gap-2 items-center h-[30px]">
-                                                <ScanBarcode size={21} />
-                                                <span className="text-[14px] font-bold">{t("attachment.type.static")}</span>
-                                            </div>
-                                        </SelectItem>
-                                        <SelectItem value="DYNAMICFILE" disabled>
-                                            <div className="w-full flex gap-2 items-center h-[30px]">
-                                                <FileCode size={21} />
-                                                <span className="text-[14px] font-bold">{t("attachment.type.dynamic")}</span>
-                                            </div>
-                                        </SelectItem>
-                                        <SelectItem value="REMOTEFILE">
-                                            <div className="w-full flex gap-2 items-center h-[30px]">
-                                                <Cloud size={21} />
-                                                <span className="text-[14px] font-bold">{t("attachment.type.remote")}</span>
-                                            </div>
-                                        </SelectItem>
-                                        <SelectItem value="ATTACHMENTPOOR">
-                                            <div className="w-full flex gap-2 items-center h-[30px]">
-                                                <TableProperties size={21} />
-                                                <span className="text-[14px] font-bold">{t("attachment.type.pool")}</span>
-                                            </div>
-                                        </SelectItem>
-                                    </SelectContent>
+                                    <SelectItem value="STATICFILE">
+                                        <div className="w-full flex gap-2 items-center h-[30px]">
+                                            <ScanBarcode size={21} />
+                                            <span className="text-[14px] font-bold">{t("attachment.type.static")}</span>
+                                        </div>
+                                    </SelectItem>
+                                    <SelectItem value="DYNAMICFILE" disabled>
+                                        <div className="w-full flex gap-2 items-center h-[30px]">
+                                            <FileCode size={21} />
+                                            <span className="text-[14px] font-bold">{t("attachment.type.dynamic")}</span>
+                                        </div>
+                                    </SelectItem>
+                                    <SelectItem value="REMOTEFILE">
+                                        <div className="w-full flex gap-2 items-center h-[30px]">
+                                            <Cloud size={21} />
+                                            <span className="text-[14px] font-bold">{t("attachment.type.remote")}</span>
+                                        </div>
+                                    </SelectItem>
+                                    <SelectItem value="ATTACHMENTPOOR">
+                                        <div className="w-full flex gap-2 items-center h-[30px]">
+                                            <TableProperties size={21} />
+                                            <span className="text-[14px] font-bold">{t("attachment.type.pool")}</span>
+                                        </div>
+                                    </SelectItem>
                                 </SelectContent>
                             </Select>
                             <FormDescription>

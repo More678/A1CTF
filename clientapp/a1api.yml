@@ -4577,6 +4577,8 @@ components:
           format: double
         enable_blood_reward:
           type: boolean
+        flag_type:
+          $ref: '#/components/schemas/FlagType'
         updated_at:
           type: string
           format: date-time

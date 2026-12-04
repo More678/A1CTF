@@ -54,6 +54,10 @@ other = "动态Flag需配置容器信息"
 description = "Flag模板至少有3个字符"
 other = "Flag模板至少有3个字符"
 
+[ScriptFlagRequired]
+description = "脚本匹配时请在评测脚本中用FLAG常量声明flag模板，例如 const FLAG = \"flag{[team_hash]}\";"
+other = "脚本匹配时请在评测脚本中用FLAG常量声明flag模板，例如 const FLAG = \"flag{[team_hash]}\";"
+
 [FailedToDeleteChallenge]
 description = "删除题目失败"
 other = "删除题目失败"
