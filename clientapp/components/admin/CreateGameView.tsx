@@ -557,8 +557,8 @@ export function CreateGameView() {
                                             <div className="flex gap-2">
                                                 <Input
                                                     value={customFormat}
-                                                    placeholder="自定义后缀，如 tar、pptx"
-                                                    aria-label="自定义 WriteUp 后缀"
+                                                    placeholder="自定义后缀，如tar、pptx"
+                                                    aria-label="自定义WriteUp后缀"
                                                     maxLength={16}
                                                     onChange={(e) => setCustomFormat(e.target.value)}
                                                     onKeyDown={(e) => {
@@ -587,14 +587,14 @@ export function CreateGameView() {
                                     render={({ field }) => (
                                         <FormItem>
                                             <div className="flex items-center h-[20px]">
-                                                <FormLabel>WriteUp大小限制 (MB)</FormLabel>
+                                                <FormLabel>WriteUp大小限制(MB)</FormLabel>
                                                 <div className="flex-1" />
                                                 <FormMessage className="text-[14px]" />
                                             </div>
                                             <FormControl>
                                                 <Input type="number" min={1} max={1024} {...field} />
                                             </FormControl>
-                                            <FormDescription>单个 WriteUp 文件的最大体积，范围 1～1024 MB</FormDescription>
+                                            <FormDescription>单个WriteUp文件的最大体积，范围1～1024 MB</FormDescription>
                                         </FormItem>
                                     )}
                                 />

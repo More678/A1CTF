@@ -121,13 +121,13 @@
         "wp_formats": {
             "title": "WriteUp格式",
             "description": "请选择允许提交的文件格式，也可以添加自定义后缀",
-            "custom_placeholder": "自定义后缀，如 tar、pptx",
+            "custom_placeholder": "自定义后缀，如tar、pptx",
             "custom_add": "添加",
             "remove": "移除该格式"
         },
         "wp_max_size": {
-            "title": "WriteUp大小限制 (MB)",
-            "description": "单个 WriteUp 文件的最大体积，范围 1～1024 MB"
+            "title": "WriteUp大小限制(MB)",
+            "description": "单个WriteUp文件的最大体积，范围1～1024 MB"
         },
         "limit": {
             "member": {
@@ -380,7 +380,7 @@
         "placeholder_name_desc": "按题目名称或描述搜索",
         "scope": {
             "name": "名称",
-            "name_desc": "名称 + 描述"
+            "name_desc": "名称+描述"
         },
         "all_categories": "全部类型",
         "column": {
@@ -395,15 +395,15 @@
         "add": "添加",
         "searching": "搜索中...",
         "no_results": "没有匹配的题目",
-        "selected_count": "已选 {{count}} 个（共 {{total}} 个结果）",
+        "selected_count": "已选{{count}}个（共{{total}}个结果）",
         "clear_selection": "清空选择",
         "adding": "添加中...",
-        "batch_add": "批量添加 ({{count}})",
+        "batch_add": "批量添加({{count}})",
         "page_size": "每页",
         "add_success": "题目添加成功",
         "select_first": "请先选择要添加的题目",
-        "batch_success": "成功添加 {{success}} 个题目",
-        "batch_partial": "成功添加 {{success}} 个题目，失败 {{fail}} 个",
+        "batch_success": "成功添加{{success}}个题目",
+        "batch_partial": "成功添加{{success}}个题目，失败{{fail}}个",
         "batch_failed": "批量添加失败"
     }
 }

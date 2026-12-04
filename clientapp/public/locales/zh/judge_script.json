@@ -2,14 +2,14 @@
     "mode": {
         "label": "评测模式",
         "placeholder": "选择一个评测模式",
-        "description": "文字匹配：提交内容与 flag 完全一致才算对；脚本匹配：由你编写的 JS 脚本判定",
+        "description": "文字匹配：提交内容与flag完全一致才算对；脚本匹配：由你编写的JS脚本判定",
         "text": "文字匹配",
         "script": "脚本匹配"
     },
     "editor": {
         "label": "评测脚本",
         "placeholder": "在这里输入你的评测脚本",
-        "description": "脚本必须定义 judge(ctx) 函数：普通题目返回布尔值（true 判对，false 判错）；声明了 PARTS 的分段题目返回命中的分段 id 或 false。超时（1 秒）、抛异常或返回值不合法都会记为评测错误。可用参数和工具函数见模板里的注释。脚本可以用 FLAG_TYPE（dynamic / static / attachment_pool）和 FLAG 常量声明题目的 Flag 类型和 flag 模板，声明后表单里对应字段由脚本决定。",
+        "description": "脚本必须定义judge(ctx)函数：普通题目返回布尔值（true判对，false判错）；声明了PARTS的分段题目返回命中的分段id或false。超时（1秒）、抛异常或返回值不合法都会记为评测错误。可用参数和工具函数见模板里的注释。脚本可以用FLAG_TYPE（dynamic / static / attachment_pool）和FLAG常量声明题目的Flag类型和flag模板，声明后表单里对应字段由脚本决定。",
         "insert_template": "插入模板",
         "replace_title": "覆盖当前脚本",
         "replace_description": "插入模板会覆盖编辑器中现有的脚本，确定继续吗？",
@@ -17,15 +17,15 @@
         "cancel": "取消"
     },
     "templates": {
-        "static": "静态 flag（忽略大小写和空白）",
+        "static": "静态flag（忽略大小写和空白）",
         "attachment_pool": "附件池",
-        "hmac_team": "HMAC 队伍 flag（team_hash）",
+        "hmac_team": "HMAC队伍flag（team_hash）",
         "numeric_tolerance": "数值容差",
         "hash": "哈希比较（md5 / sha256）",
         "regex": "正则匹配",
-        "multi_flag": "多个 flag 均得分",
-        "multi_part": "多个 flag 分段得分",
-        "multi_part_dynamic": "多个动态 flag 分段得分（容器）"
+        "multi_flag": "多个flag均得分",
+        "multi_part": "多个flag分段得分",
+        "multi_part_dynamic": "多个动态flag分段得分（容器）"
     },
     "test": {
         "title": "测试运行",
@@ -33,51 +33,51 @@
         "run": "运行",
         "running": "运行中...",
         "fields": {
-            "flag": "提交内容 (flag)",
-            "team_flag": "队伍 flag (team_flag)",
-            "flag_template": "flag 模板 (flag_template)",
-            "pool_flag": "附件池 flag (pool_flag)",
-            "team_hash": "队伍 hash (team_hash)",
-            "team_name": "队伍名称 (team_name)",
-            "part_flags": "分段 flag (part_flags)"
+            "flag": "提交内容(flag)",
+            "team_flag": "队伍flag(team_flag)",
+            "flag_template": "flag模板(flag_template)",
+            "pool_flag": "附件池flag(pool_flag)",
+            "team_hash": "队伍hash(team_hash)",
+            "team_name": "队伍名称(team_name)",
+            "part_flags": "分段flag(part_flags)"
         },
         "result": {
             "ac": "判对",
             "wa": "判错",
             "error": "评测错误",
-            "duration": "耗时 {{ms}} ms",
-            "logs": "console 输出",
+            "duration": "耗时{{ms}} ms",
+            "logs": "console输出",
             "no_logs": "没有输出",
             "part": "命中分段：{{part}}"
         },
         "empty_script": "请先编写评测脚本"
     },
     "template_desc": {
-        "static": "与固定 flag 比较，忽略大小写和首尾空白",
-        "attachment_pool": "与本队分到的附件池 flag 比较",
-        "hmac_team": "按 team_hash 计算每队不同的 flag",
+        "static": "与固定flag比较，忽略大小写和首尾空白",
+        "attachment_pool": "与本队分到的附件池flag比较",
+        "hmac_team": "按team_hash计算每队不同的flag",
         "numeric_tolerance": "数值答案，允许一定误差",
-        "hash": "只保存 flag 的哈希值",
+        "hash": "只保存flag的哈希值",
         "regex": "用正则表达式匹配提交内容",
-        "multi_flag": "多个 flag 任一正确即得满分",
-        "multi_part": "每段 flag 按占比分别得分",
-        "multi_part_dynamic": "每段单独生成动态 flag 并注入容器"
+        "multi_flag": "多个flag任一正确即得满分",
+        "multi_part": "每段flag按占比分别得分",
+        "multi_part_dynamic": "每段单独生成动态flag并注入容器"
     },
     "parts": {
-        "title": "分段配置（{{count}} 段）",
+        "title": "分段配置（{{count}}段）",
         "decay": "衰减",
         "blood": "血分",
         "decay_whole": "按完整解出队伍数",
         "decay_part": "各段单独衰减",
         "blood_whole": "最先交全所有分段",
         "blood_part": "每段单独计算",
-        "none": "未声明 PARTS，按普通题目计分",
-        "flag_template": "flag 模板",
-        "example_flag": "本次测试使用的分段 flag，点击填入提交内容",
+        "none": "未声明PARTS，按普通题目计分",
+        "flag_template": "flag模板",
+        "example_flag": "本次测试使用的分段flag，点击填入提交内容",
         "regenerate": "重新生成"
     },
     "form_lock": {
-        "flag_type": "由评测脚本中的 FLAG_TYPE 决定，修改请编辑脚本"
+        "flag_type": "由评测脚本中的FLAG_TYPE决定，修改请编辑脚本"
     },
     "template_vars": {
         "title": "Flag模板变量",

@@ -47,7 +47,7 @@
     "writeups_empty": "暂无队伍提交 WriteUp。",
     "writeups_submitted_at": "提交时间：{{time}}",
     "writeups_view": "新窗口打开",
-    "writeups_preview_placeholder": "请选择左侧的 WriteUp 进行预览。",
+    "writeups_preview_placeholder": "请选择左侧的WriteUp进行预览。",
     "copy": "复制比赛",
     "copy_title": "复制比赛",
     "copy_description": "将复制「{{name}}」的比赛设置、阶段、分组和题目列表（含每题的评测配置、分数、提示和可见性），不复制队伍、提交、解题记录和公告。新比赛默认隐藏，邀请码会重新生成。",
