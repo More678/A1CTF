@@ -23,6 +23,7 @@ func applyPartSolves(game *models.Game, teamDataMap map[int64]webmodels.TeamScor
 		solvedParts   int
 		totalParts    int
 	}
+	partCounts := partscoring.CountPartSolves(partSolves)
 	// team_id -> challenge_id -> 进度
 	progressMap := make(map[int64]map[int64]*progress)
 
@@ -40,7 +41,7 @@ func applyPartSolves(game *models.Game, teamDataMap map[int64]webmodels.TeamScor
 			continue
 		}
 
-		partScore := partscoring.PartScore(&gc, ps.PartID)
+		partScore := partscoring.PartScore(&gc, ps.PartID, partCounts[ps.IngameID])
 		earned := partScore
 
 		if gc.BloodRewardEnabled && gc.JudgeConfig.BloodMode == models.PartModePart {

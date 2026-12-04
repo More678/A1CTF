@@ -42,6 +42,14 @@ interface DraggedChallenge {
     dragStartY: number;
 }
 
+type StageTime = { start_time: Date | string; end_time: Date | string };
+
+/** 阶段按开始时间排序，开始时间相同时按结束时间 */
+function compareStages(a: StageTime, b: StageTime) {
+    return new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
+        || new Date(a.end_time).getTime() - new Date(b.end_time).getTime();
+}
+
 export function GameTimelineEditor({
     form,
 }: GameTimelineEditorProps) {
@@ -70,11 +78,12 @@ export function GameTimelineEditor({
             });
         }
 
+        // 按开始时间、结束时间排序保存，列表和时间轴都按时间先后显示
         const stages = timePoints.map(tp => ({
             stage_name: tp.name,
             start_time: tp.startTime,
             end_time: tp.endTime,
-        }));
+        })).sort(compareStages);
 
         form.setValue("stages", stages);
     };
@@ -119,13 +128,16 @@ export function GameTimelineEditor({
         name: "challenges"
     });
 
-    // 转换数据格式给时间线编辑器
+    // 转换数据格式给时间线编辑器。id 对应 stages 中的下标，显示时按时间先后排序（旧数据可能未排序）
     const timePoints = (watchedStages || []).map((stage, index) => ({
         id: `stage_${index}`,
         name: stage.stage_name,
         startTime: stage.start_time,
         endTime: stage.end_time,
-    }));
+    })).sort((a, b) => compareStages(
+        { start_time: a.startTime, end_time: a.endTime },
+        { start_time: b.startTime, end_time: b.endTime },
+    ));
 
     const challenges = (watchedChallenges || []).map(challenge => {
         // 将belong_stage转换为对应的ID
@@ -303,6 +315,16 @@ export function GameTimelineEditor({
     // 保存编辑的时间点
     const handleSaveEditTimePoint = () => {
         if (!isEditingTimePoint) return;
+
+        // 改名时题目的所属阶段跟着改名，否则会被当成删除了阶段而移回全局
+        const oldName = timePoints.find(tp => tp.id === isEditingTimePoint)?.name;
+        if (oldName && oldName !== editingTimePoint.name) {
+            (form.getValues("challenges") || []).forEach((challenge, index) => {
+                if (challenge.belong_stage === oldName) {
+                    form.setValue(`challenges.${index}.belong_stage`, editingTimePoint.name);
+                }
+            });
+        }
 
         const updatedTimePoints = timePoints.map(tp =>
             tp.id === isEditingTimePoint

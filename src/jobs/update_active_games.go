@@ -60,13 +60,7 @@ func updateActiveGameScores(game_ids []int64) {
 		zaphelper.Logger.Error("Failed to load part solves", zap.Error(err))
 		return
 	}
-	partCountMap := make(map[int64]map[string]int32) // ingame_id -> part_id -> solve_count
-	for _, ps := range partSolves {
-		if partCountMap[ps.IngameID] == nil {
-			partCountMap[ps.IngameID] = make(map[string]int32)
-		}
-		partCountMap[ps.IngameID][ps.PartID]++
-	}
+	partCountMap := partscoring.CountPartSolves(partSolves) // ingame_id -> part_id -> solve_count
 
 	// 4. 更新每道题的解题人数和分数（只更新有变化的）
 	var challengesToUpdate []models.GameChallenge
@@ -89,15 +83,8 @@ func updateActiveGameScores(game_ids []int64) {
 			newCurScore = math.Floor(gc.TotalScore * (minRatio + dynamicRatio))
 		}
 		// 分段得分题目：计算各段分数，按段单独衰减时整题分数为各段分数之和
-		oldPartScores := gc.PartScores
-		if gc.JudgeConfig.IsPartial() {
-			partScores, partTotal := partscoring.ComputePartScores(&gc, newCurScore, partCountMap[gc.IngameID])
-			if gc.JudgeConfig.DecayMode == models.PartModePart {
-				newCurScore = partTotal
-			}
-			gc.PartScores = partScores
-		} else {
-			gc.PartScores = nil
+		if gc.JudgeConfig.IsPartial() && gc.JudgeConfig.DecayMode == models.PartModePart {
+			_, newCurScore = partscoring.ComputePartScores(&gc, newCurScore, partCountMap[gc.IngameID])
 		}
 
 		gc.CurScore = newCurScore
@@ -105,7 +92,7 @@ func updateActiveGameScores(game_ids []int64) {
 		gameChallengeMap[gc.IngameID] = gc
 
 		// 只有当解题人数或分数发生变化时才加入更新列表
-		if oldSolveCount != solveCount || oldCurScore != newCurScore || !partScoresEqual(oldPartScores, gc.PartScores) {
+		if oldSolveCount != solveCount || oldCurScore != newCurScore {
 			challengesToUpdate = append(challengesToUpdate, gc)
 		}
 	}
@@ -113,7 +100,7 @@ func updateActiveGameScores(game_ids []int64) {
 	// 批量更新 GameChallenge（只更新有变化的）
 	if len(challengesToUpdate) > 0 {
 		for _, gc := range challengesToUpdate {
-			if err := dbtool.DB().Model(&gc).Select("solve_count", "cur_score", "part_scores").Updates(gc).Error; err != nil {
+			if err := dbtool.DB().Model(&gc).Select("solve_count", "cur_score").Updates(gc).Error; err != nil {
 				zaphelper.Logger.Error("Failed to update game challenge", zap.Error(err), zap.Int64("ingame_id", gc.IngameID))
 			}
 		}
@@ -186,7 +173,7 @@ func updateActiveGameScores(game_ids []int64) {
 		if !exists || !gc.Visible || !gc.JudgeConfig.IsPartial() {
 			continue
 		}
-		partScore := partscoring.PartScore(&gc, ps.PartID)
+		partScore := partscoring.PartScore(&gc, ps.PartID, partCountMap[ps.IngameID])
 		teamScores[ps.TeamID] += partScore
 		if gc.BloodRewardEnabled && gc.JudgeConfig.BloodMode == models.PartModePart {
 			if game, gameExists := gameMap[ps.GameID]; gameExists {
@@ -396,13 +383,15 @@ func UpdateActiveGameScoreBoard() {
 			zaphelper.Logger.Error("Failed to load part solves for game ", zap.Error(err), zap.Int64("game_id", gameID))
 			return
 		}
+		partCounts := partscoring.CountPartSolves(partSolves)
 		for _, ps := range partSolves {
 			if !ps.GameChallenge.Visible || !ps.GameChallenge.JudgeConfig.IsPartial() {
 				continue
 			}
-			partScore := partscoring.PartScore(&ps.GameChallenge, ps.PartID)
+			base := partscoring.PartScore(&ps.GameChallenge, ps.PartID, partCounts[ps.IngameID])
+			partScore := base
 			if ps.GameChallenge.BloodRewardEnabled && ps.GameChallenge.JudgeConfig.BloodMode == models.PartModePart {
-				partScore += partscoring.BloodReward(&game, partscoring.PartScore(&ps.GameChallenge, ps.PartID), ps.Rank)
+				partScore += partscoring.BloodReward(&game, base, ps.Rank)
 			}
 			scoreBoardData, exists := teamMap[ps.TeamID]
 			if !exists {
@@ -519,16 +508,4 @@ func UpdateGameScoreBoardCache() {
 			continue
 		}
 	}
-}
-
-func partScoresEqual(a, b models.PartScores) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if bv, ok := b[k]; !ok || bv != v {
-			return false
-		}
-	}
-	return true
 }

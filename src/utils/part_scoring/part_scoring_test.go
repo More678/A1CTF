@@ -84,3 +84,51 @@ func TestSolveBaseAndBloodMode(t *testing.T) {
 		t.Fatal("plain challenge unchanged")
 	}
 }
+
+// 解出队伍越多，各段分数越低，且不低于各段最低分
+func TestPartScoresDecayWithSolves(t *testing.T) {
+	for _, mode := range []string{models.PartModeWhole, models.PartModePart} {
+		gc := partialChallenge(mode)
+		prev := map[string]float64{"a": 1e9, "b": 1e9}
+		for n := int32(0); n <= 50; n++ {
+			cur := DynamicScore(gc.TotalScore, gc.MinimalScore, gc.Difficulty, n)
+			scores, total := ComputePartScores(gc, cur, map[string]int32{"a": n, "b": n})
+			for _, p := range gc.JudgeConfig.Parts {
+				s := scores[p.ID]
+				if s > prev[p.ID] {
+					t.Fatalf("%s n=%d part %s increased: %v -> %v", mode, n, p.ID, prev[p.ID], s)
+				}
+				if s < gc.MinimalScore*p.Ratio-1 {
+					t.Fatalf("%s n=%d part %s below minimal: %v", mode, n, p.ID, s)
+				}
+				prev[p.ID] = s
+			}
+			if n == 5 && total >= gc.TotalScore {
+				t.Fatalf("%s: no decay after 5 solves, total %v", mode, total)
+			}
+		}
+		t.Logf("%s: after 50 solves a=%v b=%v", mode, prev["a"], prev["b"])
+	}
+}
+
+// 修改分值后分段分数立即按新分值计算，不依赖缓存
+func TestPartScoreFollowsScoreChange(t *testing.T) {
+	gc := partialChallenge(models.PartModePart)
+	counts := map[string]int32{"a": 0, "b": 0}
+	if got := PartScore(gc, "a", counts); got != 300 {
+		t.Fatalf("part a: got %v", got)
+	}
+	gc.TotalScore, gc.MinimalScore = 500, 50
+	if got := PartScore(gc, "b", counts); got != 350 {
+		t.Fatalf("part b after change: got %v", got)
+	}
+
+	whole := partialChallenge(models.PartModeWhole)
+	whole.CurScore = 600
+	if got := PartScore(whole, "b", nil); got != 420 {
+		t.Fatalf("whole mode: got %v", got)
+	}
+	if got := PartScore(whole, "missing", nil); got != 0 {
+		t.Fatalf("unknown part: got %v", got)
+	}
+}

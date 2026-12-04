@@ -22,6 +22,7 @@ import (
 	"a1ctf/src/utils/general"
 	i18ntool "a1ctf/src/utils/i18n_tool"
 	noticetool "a1ctf/src/utils/notice_tool"
+	"a1ctf/src/utils/ristretto_tool"
 	"a1ctf/src/webmodels"
 	"mime"
 
@@ -605,6 +606,7 @@ func AdminUpdateGame(c *gin.Context) {
 		})
 		return
 	}
+	ristretto_tool.InvalidateGameInfo(game.GameID)
 
 	c.JSON(http.StatusOK, gin.H{
 		"code": 200,
