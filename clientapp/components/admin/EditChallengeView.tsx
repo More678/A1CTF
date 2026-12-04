@@ -8,7 +8,7 @@ import {
     FormMessage,
 } from "components/ui/form"
 
-import { useFieldArray, useWatch } from "react-hook-form";
+import { useFieldArray, useFormState, useWatch } from "react-hook-form";
 
 import {
     Select,
@@ -472,6 +472,76 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit }
     );
 }
 
+const SECTION_ID = {
+    basic: "challenge-section-basic",
+    judge: "challenge-section-judge",
+    container: "challenge-section-container",
+    attachment: "challenge-section-attachment",
+} as const;
+
+type SectionKey = keyof typeof SECTION_ID;
+
+/** 各分区包含的表单字段（顶层字段名），用于在目录上标出有校验错误的分区 */
+const SECTION_FIELDS: Record<SectionKey, string[]> = {
+    basic: ["name", "category", "description"],
+    judge: ["flag_type", "judge_config"],
+    container: ["container_config", "allow_wan", "allow_dns"],
+    attachment: ["attachments"],
+};
+
+function sectionsWithErrors(errors: Record<string, unknown>): SectionKey[] {
+    return (Object.keys(SECTION_FIELDS) as SectionKey[]).filter((key) =>
+        SECTION_FIELDS[key].some((field) => errors[field] !== undefined)
+    );
+}
+
+function SectionHeader({ id, title }: { id: string; title: string }) {
+    return (
+        <div id={id} className="scroll-mt-6 border-b border-border/50 pb-2">
+            <span className="text-lg font-semibold">{title}</span>
+        </div>
+    );
+}
+
+/** 左侧跟随滚动的分区目录，有校验错误的分区标红点 */
+function SectionNav({ form }: { form: any }) {
+    const { t } = useTranslation("challenge_edit");
+    const { errors } = useFormState({ control: form.control });
+    const errorSections = sectionsWithErrors(errors as Record<string, unknown>);
+
+    return (
+        <aside className="hidden lg:block w-40 shrink-0">
+            <nav className="sticky top-6 flex flex-col gap-1">
+                <span className="px-3 pb-1 text-[12px] text-foreground/60">{t("section.nav")}</span>
+                {(Object.keys(SECTION_ID) as SectionKey[]).map((key) => (
+                    <button
+                        key={key}
+                        type="button"
+                        className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-[14px] hover:bg-foreground/5 cursor-pointer"
+                        onClick={() => document.getElementById(SECTION_ID[key])?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                    >
+                        <span className="flex-1">{t(`section.${key}`)}</span>
+                        {errorSections.includes(key) && <span className="size-2 rounded-full bg-destructive" />}
+                    </button>
+                ))}
+            </nav>
+        </aside>
+    );
+}
+
+/** 保存栏里提示哪些分区还有错误 */
+function SaveBarErrors({ form }: { form: any }) {
+    const { t } = useTranslation("challenge_edit");
+    const { errors } = useFormState({ control: form.control });
+    const errorSections = sectionsWithErrors(errors as Record<string, unknown>);
+    if (errorSections.length === 0) return null;
+    return (
+        <span className="text-[13px] text-destructive">
+            {t("section.has_errors", { sections: errorSections.map((key) => t(`section.${key}`)).join(t("section.separator")) })}
+        </span>
+    );
+}
+
 export function EditChallengeView({ challenge_info, isCreate = false, onSaved }: { challenge_info: AdminChallengeConfig, isCreate?: boolean, onSaved?: () => void }) {
     // 表单基于挂载时的数据，保存时带上那时的 updated_at；期间被别人修改过后端会拒绝覆盖
     const [baseUpdatedAt] = useState(challenge_info.updated_at);
@@ -692,7 +762,9 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                 <MacScrollbar className="h-full w-full flex flex-col items-center"
                     skin={theme == "light" ? "light" : "dark"}
                 >
-                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 pb-20 pt-20 w-[80%] flex flex-col">
+                    <div className="w-[90%] flex gap-10 pt-20">
+                    <SectionNav form={form} />
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="flex-1 min-w-0 space-y-8 flex flex-col">
                         <div className="flex ml-auto">
                             <Button type="button" variant={"default"} onClick={() => {
                                 router(`/admin/challenges`)
@@ -702,7 +774,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                             </Button>
                         </div>
                         <span className="text-3xl font-bold">{isCreate ? t("title.create") : `${t("title.update")} - ${challenge_info.name}`}</span>
-                        <span className="text-lg font-semibold">基本信息</span>
+                        <SectionHeader id={SECTION_ID.basic} title={t("section.basic")} />
                         <div className="flex gap-10 items-center">
                             <div className="w-1/3">
                                 <FormField
@@ -824,6 +896,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                 </FormItem>
                             )}
                         />
+                        <SectionHeader id={SECTION_ID.judge} title={t("section.judge")} />
                         {(
                             <>
                                 <FormField
@@ -869,7 +942,8 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                 {flagType == "FlagTypeAttachmentPool" && (
                                     <PoolFlagSection control={form.control} form={form} challengeId={isCreate ? undefined : challenge_info.challenge_id} />
                                 )}
-                                {flagType != "FlagTypeAttachmentPool" && <FormField
+                                {/* 文字匹配显示 Flag 输入框和模板变量说明；脚本匹配时 flag 模板由脚本里的 FLAG 声明 */}
+                                {flagType != "FlagTypeAttachmentPool" && judgeType !== "SCRIPT" && <FormField
                                     control={form.control}
                                     name="judge_config.flag_template"
                                     render={({ field }) => (
@@ -880,11 +954,8 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                                 <FormMessage className="text-[14px]" />
                                             </div>
                                             <FormControl>
-                                                <Input {...field} disabled={scriptFlag.flag !== undefined} />
+                                                <Input {...field} />
                                             </FormControl>
-                                            {scriptFlag.flag !== undefined && (
-                                                <FormDescription>{tScript('form_lock.flag')}</FormDescription>
-                                            )}
                                             <div className="flex flex-col text-[12px] text-foreground/60">
                                                 <Trans
                                                     ns='challenge_edit'
@@ -920,7 +991,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                             />
                         )}
                         {/* 动态容器列表 */}
-                        <div className="mt-6">
+                        <div className="mt-6 scroll-mt-6" id={SECTION_ID.container}>
                             <div className="flex items-center mb-4">
                                 <span className="text-lg font-semibold">{t("container.list")}</span>
                                 <div className="flex-1" />
@@ -1000,7 +1071,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                             />
                         </div>}
 
-                        <div className="mt-6">
+                        <div className="mt-6 scroll-mt-6" id={SECTION_ID.attachment}>
                             <div className="flex items-center mb-4">
                                 <span className="text-lg font-semibold">{t("attachment.list")}</span>
                                 <div className="flex-1" />
@@ -1054,13 +1125,15 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                             )}
                         </div>
 
-                        <div className="flex">
+                        <div className="sticky bottom-0 z-10 flex items-center gap-3 border-t border-border/50 bg-background/80 py-3 backdrop-blur">
                             <Button type="submit">
                                 <Save />
                                 {isCreate ? t("title.create") : t("title.update")}
                             </Button>
+                            <SaveBarErrors form={form} />
                         </div>
                     </form>
+                    </div>
                 </MacScrollbar>
             </Form>
         </div>

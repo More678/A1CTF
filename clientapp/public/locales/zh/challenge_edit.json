@@ -180,5 +180,14 @@
         "create": "创建题目",
         "update": "更新题目"
     },
-    "info": "基本信息"
+    "info": "基本信息",
+    "section": {
+        "nav": "目录",
+        "basic": "基本信息",
+        "judge": "判题",
+        "container": "容器",
+        "attachment": "附件",
+        "has_errors": "以下分区有错误：{{sections}}",
+        "separator": "、"
+    }
 }

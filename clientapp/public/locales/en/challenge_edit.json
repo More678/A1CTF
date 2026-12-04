@@ -180,5 +180,14 @@
         "create": "Create Challenge",
         "update": "Update Challenge"
     },
-    "info": "Basic Challenge Info"
+    "info": "Basic Challenge Info",
+    "section": {
+        "nav": "Sections",
+        "basic": "Basic Info",
+        "judge": "Judging",
+        "container": "Containers",
+        "attachment": "Attachments",
+        "has_errors": "Fix errors in: {{sections}}",
+        "separator": ", "
+    }
 }
