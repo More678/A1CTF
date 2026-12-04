@@ -20,6 +20,7 @@ import { Button } from 'components/ui/button';
 import EditorDialog from 'components/modules/EditorDialog';
 import AlertConformer from 'components/modules/AlertConformer';
 import ChallengeScoreGraph from 'components/modules/ChallengeScoreGraph';
+import { LibrarySyncBar } from './LibrarySyncBar';
 
 interface JudgeConfigFormProps {
     /** react-hook-form control 对象 */
@@ -49,7 +50,7 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
     };
 
     // 评测脚本声明了 FLAG 时 flag 模板由脚本决定（Flag 类型属于题库题目，这里不同步）
-    const scriptFlag = useScriptFlagConfig(form, false);
+    useScriptFlagConfig(form, false);
 
     // Hints 动态字段
     const {
@@ -81,6 +82,8 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                     <span className="text-[13px] text-muted-foreground">{tEdit('form.flag.in_game_type_description')}</span>
                 </div>
             )}
+
+            {challengeId ? <LibrarySyncBar form={form} challengeId={challengeId} /> : null}
 
             {/* 评测模式选择 */}
             <FormField
@@ -139,10 +142,8 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                 )}
             />
 
-            {/* 脚本匹配模式下显示评测脚本编辑器 */}
-
-            {/* flag 模板：动态 flag 生成和文字匹配都会用到，脚本里也能通过 ctx.flag_template 读取 */}
-            {flagType !== 'FlagTypeAttachmentPool' && (
+            {/* 文字匹配显示 Flag 输入框和模板变量说明，脚本匹配显示评测脚本（flag 模板由脚本里的 FLAG 声明） */}
+            {flagType !== 'FlagTypeAttachmentPool' && judgeType !== 'SCRIPT' && (
                 <FormField
                     control={form.control}
                     name={`judge_config.flag_template`}
@@ -154,11 +155,8 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                                 <FormMessage className="text-[14px]" />
                             </div>
                             <FormControl>
-                                <Input {...field} disabled={scriptFlag.flag !== undefined} />
+                                <Input {...field} />
                             </FormControl>
-                            {scriptFlag.flag !== undefined && (
-                                <FormDescription>{tScript('form_lock.flag')}</FormDescription>
-                            )}
                             <div className="flex flex-col text-[12px] text-foreground/60">
                                 <span>Flag支持模板变量</span>
                                 <span>[team_hash] 部分会被替换成队伍唯一标识符</span>

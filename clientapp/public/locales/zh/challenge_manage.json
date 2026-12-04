@@ -44,5 +44,23 @@
     "hint_create_time": "发布时间",
     "hint_create_time_tip": "选手看到的发布时间，修改内容或切换开关时自动更新",
     "hint_release_time_unset": "未设置",
-    "hint_release_time_tip": "到该时间后自动对选手可见（需同时打开可见开关），点击选择时间"
+    "hint_release_time_tip": "到该时间后自动对选手可见（需同时打开可见开关），点击选择时间",
+    "library_sync": {
+        "title": "与题库的评测配置",
+        "same": "与题库一致",
+        "diff": "与题库不同：{{fields}}",
+        "separator": "、",
+        "fields": {
+            "judge_type": "评测方式",
+            "judge_script": "评测脚本",
+            "flag_template": "Flag模板"
+        },
+        "copy_from_library": "从题库复制",
+        "copy_success": "已从题库复制，保存后生效",
+        "push_to_library": "覆盖题库配置",
+        "push_title": "覆盖题库配置",
+        "push_confirm": "会用当前表单中的评测方式、评测脚本和Flag模板覆盖题库题目的配置。其他比赛中的同一道题不受影响。确定吗？",
+        "push_success": "已覆盖题库配置",
+        "description": "比赛使用自己的一份评测配置，修改题库不会影响本场比赛"
+    }
 }

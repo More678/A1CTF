@@ -44,5 +44,23 @@
     "hint_create_time": "Published",
     "hint_create_time_tip": "Publish time shown to players, updated automatically when content or visibility changes",
     "hint_release_time_unset": "Not set",
-    "hint_release_time_tip": "Becomes visible to players automatically at this time (visibility switch must be on). Click to pick a time"
+    "hint_release_time_tip": "Becomes visible to players automatically at this time (visibility switch must be on). Click to pick a time",
+    "library_sync": {
+        "title": "Judge config vs. library",
+        "same": "Same as the library",
+        "diff": "Differs from the library: {{fields}}",
+        "separator": ", ",
+        "fields": {
+            "judge_type": "judge mode",
+            "judge_script": "judge script",
+            "flag_template": "flag template"
+        },
+        "copy_from_library": "Copy from library",
+        "copy_success": "Copied from the library. Save to apply",
+        "push_to_library": "Overwrite library",
+        "push_title": "Overwrite library config",
+        "push_confirm": "This overwrites the library challenge's judge mode, judge script and flag template with the values in this form. The same challenge in other games is not affected. Continue?",
+        "push_success": "Library config overwritten",
+        "description": "This game keeps its own copy of the judge config. Changing the library does not affect this game."
+    }
 }
