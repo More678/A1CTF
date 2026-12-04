@@ -47,5 +47,9 @@
   "writeups_empty": "No writeups submitted yet.",
   "writeups_submitted_at": "Submitted at {{time}}",
   "writeups_view": "Open in new tab",
-  "writeups_preview_placeholder": "Select a writeup to preview."
+  "writeups_preview_placeholder": "Select a writeup to preview.",
+  "copy": "Copy game",
+  "copy_title": "Copy game",
+  "copy_description": "Copies the settings, stages, groups and challenge list of \"{{name}}\" (including each challenge's judge config, scores, hints and visibility). Teams, submissions, solves and notices are not copied. The new game is hidden and gets new invite codes.",
+  "copy_success": "Created {{name}}"
 }

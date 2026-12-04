@@ -392,6 +392,7 @@ func main() {
 			gameGroup.GET("/:game_id", controllers.PathParmsMiddlewareBuilder("G"), controllers.AdminGetGame)
 			gameGroup.PUT("/:game_id", controllers.PathParmsMiddlewareBuilder("G"), controllers.AdminUpdateGame)
 			gameGroup.DELETE("/:game_id", controllers.PathParmsMiddlewareBuilder("G"), controllers.AdminDeleteGame)
+			gameGroup.POST("/:game_id/copy", controllers.PathParmsMiddlewareBuilder("G"), controllers.AdminCopyGame)
 
 			// gamechallenges 操作接口
 			gameGroup.GET("/:game_id/challenge/:challenge_id", controllers.PathParmsMiddlewareBuilder("GC[Challenge]"), controllers.AdminGetGameChallenge)

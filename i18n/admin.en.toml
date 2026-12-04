@@ -658,3 +658,7 @@ other = "The flag type declared by FLAG_TYPE in the judge script does not match 
 [ChallengeModifiedByOthers]
 description = "The challenge was modified by someone else. Refresh and save again"
 other = "The challenge was modified by someone else. Refresh and save again"
+
+[FailedToCopyGame]
+description = "Failed to copy the game"
+other = "Failed to copy the game"

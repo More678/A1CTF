@@ -3262,6 +3262,32 @@ export class Api<
       }),
 
     /**
+     * @description 复制比赛设置、阶段、分组和题目列表，不复制队伍、提交和解题记录。新比赛名称加上 [copy] 前缀并默认隐藏
+     *
+     * @tags admin
+     * @name CopyGame
+     * @summary Copy a game
+     * @request POST:/api/admin/game/{game_id}/copy
+     */
+    copyGame: (gameId: number, params: RequestParams = {}) =>
+      this.request<
+        {
+          code: number;
+          data: {
+            /** @format int64 */
+            game_id: number;
+            name: string;
+          };
+        },
+        void | ErrorMessage
+      >({
+        path: `/api/admin/game/${gameId}/copy`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Delete a game
      *
      * @tags admin

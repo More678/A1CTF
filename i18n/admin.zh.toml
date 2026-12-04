@@ -658,3 +658,7 @@ other = "评测脚本中 FLAG_TYPE 声明的 Flag 类型与题目不一致，请
 [ChallengeModifiedByOthers]
 description = "题目已被其他人修改，请刷新后再保存"
 other = "题目已被其他人修改，请刷新后再保存"
+
+[FailedToCopyGame]
+description = "复制比赛失败"
+other = "复制比赛失败"
