@@ -7,17 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/bytedance/sonic"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
@@ -26,233 +26,148 @@ import (
 
 	"a1ctf/src/db/models"
 	attachmentpool "a1ctf/src/utils/attachment_pool"
+	challengepack "a1ctf/src/utils/challenge_pack"
 	dbtool "a1ctf/src/utils/db_tool"
 	i18ntool "a1ctf/src/utils/i18n_tool"
 	k8stool "a1ctf/src/utils/k8s_tool"
+	"a1ctf/src/utils/slug"
 )
 
-// 导入导出的 zip 格式（version 2）：
-//
-//	manifest.json                    格式信息、比赛设置和分组、文件列表
-//	challenges/<challenge_id>.json   题库题目，每道题一个文件
-//	game/challenges/<challenge_id>.json  比赛题目设置（分数、提示、评测配置等），仅比赛导出
-//	game/notices.json                比赛公告，仅比赛导出
-//	files/<file_id>                  题目附件、附件池条目、比赛海报和图标引用到的上传文件
-//
-// version 1 把题目和比赛题目都放在 manifest.json 里，导入时仍然兼容。
-// 导入时文件重新登记到 uploads，并把引用替换成新的 file_id；题目一律新建到题库，比赛新建并默认隐藏。
+// 导入导出使用结构化的题目包（见 utils/challenge_pack），以 zip 上传和下载。
+// 导入时题目按标识和题库比较：内容相同复用题库题目，标识相同内容不同时加序号后缀新建，没有则新建；
+// 比赛一律新建、默认隐藏，名称加 [import] 前缀。
 const (
-	exportFormat            = "a1ctf-export"
-	exportVersion           = 2
-	exportTypeGame          = "game"
-	exportTypeChallenges    = "challenges"
-	exportManifestName      = "manifest.json"
-	exportFilesDir          = "files/"
-	exportChallengesDir     = "challenges/"
-	exportGameChallengesDir = "game/challenges/"
-	exportNoticesName       = "game/notices.json"
-	fileDownloadPrefix      = "/api/file/download/"
+	ImportedGamePrefix = "[import]"
 
 	importMaxFileSize  = 1 << 30 // 单个文件解压后上限 1GiB
 	importMaxTotalSize = 4 << 30 // 解压后总大小上限 4GiB
-	importMaxManifest  = 64 << 20
 )
 
-var errImportInvalid = errors.New("ImportArchiveInvalid")
-
-type exportFileInfo struct {
-	FileName string `json:"file_name"`
-	FileType string `json:"file_type"`
+func exportFailed(c *gin.Context) {
+	c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ExportFailed"})})
 }
 
-type exportGame struct {
-	Game   models.Game        `json:"game"`
-	Groups []models.GameGroup `json:"groups"`
-	// 以下两项在 version 2 中单独存放（game/challenges/、game/notices.json），导入时读回这里
-	Challenges []models.GameChallenge `json:"challenges,omitempty"`
-	Notices    []models.Notice        `json:"notices,omitempty"`
-}
-
-type exportManifest struct {
-	Format     string    `json:"format"`
-	Version    int       `json:"version"`
-	Type       string    `json:"type"`
-	ExportedAt time.Time `json:"exported_at"`
-	// version 2 中题目单独存放在 challenges/ 下，导入时读回这里
-	Challenges []models.Challenge        `json:"challenges,omitempty"`
-	Game       *exportGame               `json:"game,omitempty"`
-	Files      map[string]exportFileInfo `json:"files"`
-}
-
-// archiveJSON 导出包中除 manifest 外的一个 JSON 文件
-type archiveJSON struct {
-	name string
-	data any
-}
-
-// splitManifest 把题目、比赛题目和公告从 manifest 中拆出来，每道题一个文件，manifest 只保留比赛设置和文件列表
-func splitManifest(m *exportManifest) []archiveJSON {
-	entries := make([]archiveJSON, 0, len(m.Challenges)+1)
-	for _, ch := range m.Challenges {
-		if ch.ChallengeID == nil {
-			continue
+// exportFileName 导出文件名：名称-YYYYMMDD.zip
+func exportFileName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < 0x20 || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '_'
 		}
-		entries = append(entries, archiveJSON{fmt.Sprintf("%s%d.json", exportChallengesDir, *ch.ChallengeID), ch})
+		return r
+	}, strings.TrimSpace(name))
+	if name == "" {
+		name = "export"
 	}
-	m.Challenges = nil
-	if m.Game != nil {
-		for _, gc := range m.Game.Challenges {
-			entries = append(entries, archiveJSON{fmt.Sprintf("%s%d.json", exportGameChallengesDir, gc.ChallengeID), gc})
-		}
-		entries = append(entries, archiveJSON{exportNoticesName, m.Game.Notices})
-		m.Game.Challenges = nil
-		m.Game.Notices = nil
-	}
-	return entries
+	return fmt.Sprintf("%s-%s.zip", name, time.Now().Format("20060102"))
 }
 
-// downloadURLFileID 从 /api/file/download/<id> 形式的地址中取出 file_id
-func downloadURLFileID(u *string) string {
-	if u == nil || !strings.HasPrefix(*u, fileDownloadPrefix) {
-		return ""
+func loadUploads(ids []string) (map[string]models.Upload, error) {
+	uploads := map[string]models.Upload{}
+	if len(ids) == 0 {
+		return uploads, nil
 	}
-	id := strings.TrimPrefix(*u, fileDownloadPrefix)
-	if _, err := uuid.Parse(id); err != nil {
-		return ""
+	var rows []models.Upload
+	if err := dbtool.DB().Where("file_id IN ?", ids).Find(&rows).Error; err != nil {
+		return nil, err
 	}
-	return id
+	for _, r := range rows {
+		uploads[r.FileID] = r
+	}
+	return uploads, nil
 }
 
-// challengeFileIDs 题目引用到的上传文件
-func challengeFileIDs(ch *models.Challenge) []string {
-	ids := make([]string, 0)
-	for _, a := range ch.Attachments {
-		if a.AttachType == models.AttachmentTypeStaticFile && a.AttachHash != nil && *a.AttachHash != "" {
-			ids = append(ids, *a.AttachHash)
+// buildChallenges 题目去重后转换为题目目录
+func buildChallenges(challenges []models.Challenge) []*challengepack.Challenge {
+	seen := map[int64]bool{}
+	out := make([]*challengepack.Challenge, 0, len(challenges))
+	for i := range challenges {
+		ch := &challenges[i]
+		if ch.ChallengeID != nil {
+			if seen[*ch.ChallengeID] {
+				continue
+			}
+			seen[*ch.ChallengeID] = true
 		}
-		for _, e := range a.Pool {
-			ids = append(ids, e.FileID)
-		}
+		out = append(out, challengepack.BuildChallenge(ch))
 	}
-	return ids
+	return out
 }
 
-func gameFileIDs(g *models.Game) []string {
-	ids := make([]string, 0)
-	for _, u := range []*string{g.Poster, g.GameIconLight, g.GameIconDark} {
-		if id := downloadURLFileID(u); id != "" {
+// writePackResponse 把题目包写成 zip 返回
+func writePackResponse(c *gin.Context, filename string, p *challengepack.Pack) {
+	ids := []string{}
+	for _, ch := range p.Challenges {
+		for _, id := range ch.Files {
 			ids = append(ids, id)
 		}
 	}
-	return ids
-}
-
-// writeExportArchive 把 manifest 和引用到的文件写成 zip
-func writeExportArchive(c *gin.Context, filename string, manifest *exportManifest, fileIDs []string) {
-	manifest.Format = exportFormat
-	manifest.Version = exportVersion
-	manifest.ExportedAt = time.Now().UTC()
-	manifest.Files = map[string]exportFileInfo{}
-
-	uploads := map[string]models.Upload{}
-	if len(fileIDs) > 0 {
-		var rows []models.Upload
-		if err := dbtool.DB().Where("file_id IN ?", fileIDs).Find(&rows).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"code":    500,
-				"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ExportFailed"}),
-			})
-			return
-		}
-		for _, r := range rows {
-			uploads[r.FileID] = r
-			manifest.Files[r.FileID] = exportFileInfo{FileName: r.FileName, FileType: r.FileType}
+	if p.Game != nil {
+		for _, id := range p.Game.Files {
+			ids = append(ids, id)
 		}
 	}
-
-	entries := splitManifest(manifest)
-	encoded := make([][]byte, len(entries))
-	manifestBytes, err := sonic.ConfigStd.MarshalIndent(manifest, "", "  ")
-	for i := 0; err == nil && i < len(entries); i++ {
-		encoded[i], err = sonic.ConfigStd.MarshalIndent(entries[i].data, "", "  ")
-	}
+	uploads, err := loadUploads(ids)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code":    500,
-			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ExportFailed"}),
-		})
+		exportFailed(c)
 		return
 	}
 
 	c.Header("Content-Type", "application/zip")
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"; filename*=UTF-8''%s", "export.zip", url.PathEscape(filename)))
 	c.Status(http.StatusOK)
-
 	zw := zip.NewWriter(c.Writer)
 	defer zw.Close()
-
-	w, err := zw.Create(exportManifestName)
-	if err != nil {
-		return
-	}
-	if _, err := w.Write(manifestBytes); err != nil {
-		return
-	}
-	for i, e := range entries {
-		w, err := zw.Create(e.name)
-		if err != nil {
-			return
+	_ = challengepack.Write(zw, p, func(id string) (io.ReadCloser, error) {
+		up, ok := uploads[id]
+		if !ok {
+			return nil, fs.ErrNotExist
 		}
-		if _, err := w.Write(encoded[i]); err != nil {
-			return
-		}
-	}
-	for id, up := range uploads {
-		f, err := os.Open(up.FilePath)
-		if err != nil {
-			// 文件在磁盘上已丢失：manifest 里仍有记录，导入时会报缺失
-			continue
-		}
-		w, err := zw.Create(exportFilesDir + id)
-		if err == nil {
-			_, _ = io.Copy(w, f)
-		}
-		f.Close()
-	}
+		return os.Open(up.FilePath)
+	})
 }
 
-// AdminExportGame 导出比赛：比赛设置、分组、题目列表以及用到的题库题目和文件
+// AdminExportGame 导出比赛：比赛设置、分组、比赛题目设置、公告以及用到的题库题目和文件
 func AdminExportGame(c *gin.Context) {
 	game := c.MustGet("game").(models.Game)
 
 	var groups []models.GameGroup
 	var gameChallenges []models.GameChallenge
+	var notices []models.Notice
 	if err := dbtool.DB().Where("game_id = ?", game.GameID).Order("display_order, group_id").Find(&groups).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ExportFailed"})})
+		exportFailed(c)
 		return
 	}
 	if err := dbtool.DB().Preload("Challenge").Where("game_id = ?", game.GameID).Order("ingame_id").Find(&gameChallenges).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ExportFailed"})})
+		exportFailed(c)
 		return
 	}
-
 	// 只导出管理员发布的公告，一二三血、新题目、新提示等通知由比赛过程自动产生，不导出
-	var notices []models.Notice
 	if err := dbtool.DB().Where("game_id = ? AND notice_category = ?", game.GameID, models.NoticeNewAnnounce).Order("create_time, notice_id").Find(&notices).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ExportFailed"})})
+		exportFailed(c)
 		return
 	}
 
-	manifest := &exportManifest{Type: exportTypeGame}
-	fileIDs := gameFileIDs(&game)
-	for _, gc := range gameChallenges {
-		ch := gc.Challenge
-		manifest.Challenges = append(manifest.Challenges, ch)
-		fileIDs = append(fileIDs, challengeFileIDs(&ch)...)
+	assetIDs := []string{}
+	for _, u := range []*string{game.Poster, game.GameIconLight, game.GameIconDark} {
+		if id := challengepack.DownloadURLFileID(u); id != "" {
+			assetIDs = append(assetIDs, id)
+		}
 	}
-	manifest.Game = &exportGame{Game: game, Groups: groups, Challenges: gameChallenges, Notices: notices}
+	assets, err := loadUploads(assetIDs)
+	if err != nil {
+		exportFailed(c)
+		return
+	}
 
-	writeExportArchive(c, fmt.Sprintf("%s.zip", game.Name), manifest, fileIDs)
+	challenges := make([]models.Challenge, 0, len(gameChallenges))
+	for _, gc := range gameChallenges {
+		challenges = append(challenges, gc.Challenge)
+	}
+	p := &challengepack.Pack{
+		Challenges: buildChallenges(challenges),
+		Game:       challengepack.BuildGame(&game, groups, gameChallenges, notices, assets),
+	}
+	writePackResponse(c, exportFileName(game.Name), p)
 }
 
 // AdminExportChallenges 导出题库题目，ids 为逗号分隔的题目 id
@@ -277,357 +192,349 @@ func AdminExportChallenges(c *gin.Context) {
 
 	var challenges []models.Challenge
 	if err := dbtool.DB().Where("challenge_id IN ?", ids).Order("challenge_id").Find(&challenges).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ExportFailed"})})
+		exportFailed(c)
 		return
 	}
-
-	manifest := &exportManifest{Type: exportTypeChallenges, Challenges: challenges}
-	fileIDs := make([]string, 0)
-	for i := range challenges {
-		fileIDs = append(fileIDs, challengeFileIDs(&challenges[i])...)
-	}
-	name := "challenges.zip"
+	name := "challenges"
 	if len(challenges) == 1 {
-		name = challenges[0].Name + ".zip"
+		name = challenges[0].Slug
 	}
-	writeExportArchive(c, name, manifest, fileIDs)
+	writePackResponse(c, exportFileName(name), &challengepack.Pack{Challenges: buildChallenges(challenges)})
 }
 
-// importArchive 解析导入包，把引用到的文件写入磁盘，返回 manifest 和旧 file_id -> 新 Upload 的映射。
-// 出错时已写入的文件会被删除。
-func importArchive(zr *zip.Reader, userID string) (*exportManifest, map[string]models.Upload, error) {
-	var manifest *exportManifest
-	entries := map[string]*zip.File{}
-	var challengeFiles, gameChallengeFiles []*zip.File
-	var noticesFile *zip.File
-	for _, zf := range zr.File {
-		name := strings.ReplaceAll(zf.Name, "\\", "/")
-		switch {
-		case name == exportManifestName:
-			manifest = &exportManifest{}
-			if err := readArchiveJSON(zf, manifest); err != nil {
-				return nil, nil, err
-			}
-		case name == exportNoticesName:
-			noticesFile = zf
-		case strings.HasPrefix(name, exportChallengesDir) && path.Ext(name) == ".json":
-			challengeFiles = append(challengeFiles, zf)
-		case strings.HasPrefix(name, exportGameChallengesDir) && path.Ext(name) == ".json":
-			gameChallengeFiles = append(gameChallengeFiles, zf)
-		case strings.HasPrefix(name, exportFilesDir):
-			entries[strings.TrimPrefix(name, exportFilesDir)] = zf
+// storedFile 导入时从包里复制出来的一个文件
+type storedFile struct {
+	upload models.Upload
+	used   bool
+}
+
+// packFiles 导入时复制到上传目录的文件，按包内完整路径索引
+type packFiles map[string]*storedFile
+
+func (f packFiles) remove(onlyUnused bool) {
+	for _, s := range f {
+		if !onlyUnused || !s.used {
+			os.Remove(s.upload.FilePath)
 		}
 	}
-	if manifest == nil || manifest.Format != exportFormat || manifest.Version > exportVersion ||
-		(manifest.Type != exportTypeGame && manifest.Type != exportTypeChallenges) ||
-		(manifest.Type == exportTypeGame && manifest.Game == nil) {
-		return nil, nil, errImportInvalid
-	}
-	if err := mergeSplitFiles(manifest, challengeFiles, gameChallengeFiles, noticesFile); err != nil {
-		return nil, nil, err
-	}
+}
 
+// copyPackFiles 把包里引用到的文件复制到上传目录并计算哈希
+func copyPackFiles(fsys fs.FS, p *challengepack.Pack, userID string) (packFiles, error) {
+	paths := map[string]bool{}
+	for _, ch := range p.Challenges {
+		for _, full := range ch.Files {
+			paths[full] = true
+		}
+	}
+	if p.Game != nil {
+		for _, full := range p.Game.Files {
+			paths[full] = true
+		}
+	}
 	if err := os.MkdirAll(poolUploadDir, 0755); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
-	uploads := map[string]models.Upload{}
-	cleanup := func() {
-		for _, up := range uploads {
-			os.Remove(up.FilePath)
-		}
-	}
+	files := packFiles{}
 	total := int64(0)
-	for oldID, info := range manifest.Files {
-		zf, ok := entries[oldID]
-		if !ok {
-			cleanup()
-			return nil, nil, errImportInvalid
-		}
-		rc, err := zf.Open()
+	for full := range paths {
+		in, err := fsys.Open(full)
 		if err != nil {
-			cleanup()
-			return nil, nil, err
+			files.remove(false)
+			return nil, &challengepack.Error{Path: full, Msg: err.Error()}
 		}
 		newID := uuid.NewString()
 		savedPath := filepath.Join(poolUploadDir, newID)
 		out, err := os.Create(savedPath)
 		if err != nil {
-			rc.Close()
-			cleanup()
-			return nil, nil, err
+			in.Close()
+			files.remove(false)
+			return nil, err
 		}
 		hasher := sha256.New()
 		// 不信任 zip 头部中的大小，实际读取时再限制
-		n, err := io.Copy(io.MultiWriter(out, hasher), io.LimitReader(rc, importMaxFileSize+1))
-		rc.Close()
+		n, err := io.Copy(io.MultiWriter(out, hasher), io.LimitReader(in, importMaxFileSize+1))
+		in.Close()
 		out.Close()
 		total += n
-		uploads[oldID] = models.Upload{
+		fileType := mime.TypeByExtension(path.Ext(full))
+		if fileType == "" {
+			fileType = "application/octet-stream"
+		}
+		files[full] = &storedFile{upload: models.Upload{
 			FileID:     newID,
 			UserID:     userID,
-			FileName:   filepath.Base(info.FileName),
+			FileName:   path.Base(full),
 			FilePath:   savedPath,
 			FileHash:   hex.EncodeToString(hasher.Sum(nil)),
-			FileType:   info.FileType,
+			FileType:   fileType,
 			FileSize:   n,
 			UploadTime: time.Now().UTC(),
+		}}
+		if err == nil && (n > importMaxFileSize || total > importMaxTotalSize) {
+			err = &challengepack.Error{Path: full, Msg: "file is too large"}
 		}
-		if err != nil || n > importMaxFileSize || total > importMaxTotalSize {
-			cleanup()
-			if err == nil {
-				err = errImportInvalid
-			}
-			return nil, nil, err
+		if err != nil {
+			files.remove(false)
+			return nil, err
 		}
 	}
-	return manifest, uploads, nil
+	return files, nil
 }
 
-// readArchiveJSON 读取导出包中的一个 JSON 文件
-func readArchiveJSON(zf *zip.File, v any) error {
-	rc, err := zf.Open()
+// diskHashes 计算题库里上传文件的内容哈希，数据库没有记录哈希时读文件计算
+type diskHashes struct {
+	cache map[string]string
+}
+
+func (d *diskHashes) hash(tx *gorm.DB, fileID string) string {
+	if h, ok := d.cache[fileID]; ok {
+		return h
+	}
+	h := "missing:" + fileID
+	var up models.Upload
+	if err := tx.Where("file_id = ?", fileID).First(&up).Error; err == nil {
+		if up.FileHash != "" {
+			h = up.FileHash
+		} else if f, err := os.Open(up.FilePath); err == nil {
+			hasher := sha256.New()
+			if _, err := io.Copy(hasher, f); err == nil {
+				h = hex.EncodeToString(hasher.Sum(nil))
+			}
+			f.Close()
+		}
+	}
+	d.cache[fileID] = h
+	return h
+}
+
+// importedChallenge 包里的一道题目及其校验好的题库题目
+type importedChallenge struct {
+	dir         *challengepack.Challenge
+	model       models.Challenge
+	fingerprint string
+}
+
+type renamedSlug struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+type importResult struct {
+	Type               string        `json:"type"`
+	ChallengeCount     int           `json:"challenge_count"`
+	Created            int           `json:"created"`
+	Skipped            int           `json:"skipped"`
+	Renamed            []renamedSlug `json:"renamed"`
+	GameID             int64         `json:"game_id,omitempty"`
+	GameName           string        `json:"game_name,omitempty"`
+	GameChallengeCount int           `json:"game_challenge_count,omitempty"`
+	NoticeCount        int           `json:"notice_count,omitempty"`
+}
+
+// prepareImport 转换并校验包里的所有题目，返回已翻译的错误信息
+func prepareImport(c *gin.Context, p *challengepack.Pack, files packFiles) ([]importedChallenge, error) {
+	out := make([]importedChallenge, 0, len(p.Challenges))
+	for _, dir := range p.Challenges {
+		dir := dir
+		cfgPath := dir.Dir() + "/" + challengepack.ChallengeConfigName
+		model := challengepack.ToChallenge(dir, func(rel string) string { return files[dir.Files[rel]].upload.FileID })
+		if err := k8stool.ValidContainerConfig(*model.ContainerConfig); err != nil {
+			return nil, &challengepack.Error{Path: cfgPath, Msg: err.Error()}
+		}
+		if err := attachmentpool.Validate(&model); err != nil {
+			return nil, &challengepack.Error{Path: cfgPath, Msg: i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: err.Error()})}
+		}
+		if msg := validateJudgeScript(c, model.JudgeConfig, model.FlagType); msg != "" {
+			return nil, &challengepack.Error{Path: cfgPath, Msg: msg}
+		}
+		fp := challengepack.Fingerprint(dir, func(rel string) string { return files[dir.Files[rel]].upload.FileHash })
+		out = append(out, importedChallenge{dir: dir, model: model, fingerprint: fp})
+	}
+	return out, nil
+}
+
+// importChallenges 按标识把题目写入题库，返回标识 -> 题库题目（包含复用的题目）
+func importChallenges(tx *gorm.DB, items []importedChallenge, files packFiles, result *importResult) (map[string]models.Challenge, error) {
+	hashes := &diskHashes{cache: map[string]string{}}
+	bySlug := map[string]models.Challenge{}
+	for _, item := range items {
+		var existing models.Challenge
+		err := tx.Where("slug = ?", item.dir.Slug).First(&existing).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+		model := item.model
+		if err == nil {
+			lib := challengepack.BuildChallenge(&existing)
+			if challengepack.Fingerprint(lib, func(rel string) string { return hashes.hash(tx, lib.Files[rel]) }) == item.fingerprint {
+				bySlug[item.dir.Slug] = existing
+				result.Skipped++
+				continue
+			}
+			model.Slug, err = slug.Unique(item.dir.Slug, func(s string) (bool, error) { return slugTaken(tx, s, nil) })
+			if err != nil {
+				return nil, err
+			}
+			result.Renamed = append(result.Renamed, renamedSlug{From: item.dir.Slug, To: model.Slug})
+		}
+		model.ChallengeID = nil
+		model.CreateTime = time.Now().UTC()
+		model.UpdatedAt = model.CreateTime.Truncate(time.Microsecond)
+		if err := tx.Omit(clause.Associations).Create(&model).Error; err != nil {
+			return nil, err
+		}
+		for _, full := range item.dir.Files {
+			files[full].used = true
+		}
+		bySlug[item.dir.Slug] = model
+		result.Created++
+	}
+	return bySlug, nil
+}
+
+// importGame 新建比赛：题目引用包里的题目或题库里同标识的题目
+func importGame(c *gin.Context, tx *gorm.DB, g *challengepack.Game, bySlug map[string]models.Challenge, files packFiles, result *importResult) error {
+	game, groups, notices := challengepack.ToGame(g, func(rel string) string {
+		f := files[g.Files[rel]]
+		f.used = true
+		return f.upload.FileID
+	})
+	game.Name = ImportedGamePrefix + game.Name
+
+	challenges := make([]models.GameChallenge, 0, len(g.Challenges))
+	for i, item := range g.Challenges {
+		ch, ok := bySlug[item.Slug]
+		if !ok {
+			if err := tx.Where("slug = ?", item.Slug).First(&ch).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return &challengepack.Error{Path: challengepack.GameChallengesName, Msg: fmt.Sprintf("[%d].slug %q is not in the pack or the challenge library", i, item.Slug)}
+				}
+				return err
+			}
+		}
+		gc := challengepack.ToGameChallenge(item, *ch.ChallengeID, g.Scripts[item.Slug])
+		if gc.JudgeConfig == nil {
+			gc.JudgeConfig = ch.JudgeConfig
+		} else if msg := validateJudgeScript(c, gc.JudgeConfig, ch.FlagType); msg != "" {
+			return &challengepack.Error{Path: challengepack.GameChallengesName, Msg: fmt.Sprintf("[%d].judge: %s", i, msg)}
+		}
+		challenges = append(challenges, gc)
+	}
+
+	created, err := createCopiedGame(tx, game, groups, challenges)
 	if err != nil {
 		return err
 	}
-	raw, err := io.ReadAll(io.LimitReader(rc, importMaxManifest+1))
-	rc.Close()
-	if err != nil || len(raw) > importMaxManifest {
-		return errImportInvalid
+	for _, n := range notices {
+		n.GameID = created.GameID
+		if err := tx.Create(&n).Error; err != nil {
+			return err
+		}
 	}
-	if err := sonic.Unmarshal(raw, v); err != nil {
-		return errImportInvalid
+	// 确认比赛题目全部建好，避免出现没有题目的新比赛
+	var count int64
+	if err := tx.Model(&models.GameChallenge{}).Where("game_id = ?", created.GameID).Count(&count).Error; err != nil {
+		return err
 	}
+	if count != int64(len(challenges)) {
+		return fmt.Errorf("imported %d game challenges, expected %d", count, len(challenges))
+	}
+	result.GameID = created.GameID
+	result.GameName = created.Name
+	result.GameChallengeCount = len(challenges)
+	result.NoticeCount = len(notices)
 	return nil
 }
 
-// mergeSplitFiles 把 version 2 中单独存放的题目、比赛题目和公告读回 manifest
-func mergeSplitFiles(manifest *exportManifest, challengeFiles, gameChallengeFiles []*zip.File, noticesFile *zip.File) error {
-	for _, zf := range challengeFiles {
-		var ch models.Challenge
-		if err := readArchiveJSON(zf, &ch); err != nil {
-			return err
-		}
-		manifest.Challenges = append(manifest.Challenges, ch)
-	}
-	if manifest.Game == nil {
-		return nil
-	}
-	for _, zf := range gameChallengeFiles {
-		var gc models.GameChallenge
-		if err := readArchiveJSON(zf, &gc); err != nil {
-			return err
-		}
-		manifest.Game.Challenges = append(manifest.Game.Challenges, gc)
-	}
-	if noticesFile != nil {
-		var notices []models.Notice
-		if err := readArchiveJSON(noticesFile, &notices); err != nil {
-			return err
-		}
-		manifest.Game.Notices = append(manifest.Game.Notices, notices...)
-	}
-	// 按原题目 id 排序，导入顺序和导出时一致
-	sort.SliceStable(manifest.Challenges, func(i, j int) bool {
-		return challengeIDValue(manifest.Challenges[i].ChallengeID) < challengeIDValue(manifest.Challenges[j].ChallengeID)
-	})
-	sort.SliceStable(manifest.Game.Challenges, func(i, j int) bool {
-		return manifest.Game.Challenges[i].IngameID < manifest.Game.Challenges[j].IngameID
-	})
-	return nil
-}
-
-func challengeIDValue(id *int64) int64 {
-	if id == nil {
-		return 0
-	}
-	return *id
-}
-
-func remapFileID(id string, uploads map[string]models.Upload) (string, bool) {
-	up, ok := uploads[id]
-	return up.FileID, ok
-}
-
-func remapDownloadURL(u *string, uploads map[string]models.Upload) *string {
-	id := downloadURLFileID(u)
-	if id == "" {
-		return u
-	}
-	newID, ok := remapFileID(id, uploads)
-	if !ok {
-		return nil
-	}
-	v := fileDownloadPrefix + newID
-	return &v
-}
-
-// prepareImportedChallenge 替换文件引用并校验题目配置，返回已翻译的错误信息
-func prepareImportedChallenge(c *gin.Context, ch *models.Challenge, uploads map[string]models.Upload) string {
-	ch.ChallengeID = nil
-	ch.CreateTime = time.Now().UTC()
-	ch.UpdatedAt = time.Time{}
-	for i := range ch.Attachments {
-		a := &ch.Attachments[i]
-		a.DownloadHash = nil
-		if a.AttachType == models.AttachmentTypeStaticFile && a.AttachHash != nil && *a.AttachHash != "" {
-			newID, ok := remapFileID(*a.AttachHash, uploads)
-			if !ok {
-				return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportArchiveInvalid"})
-			}
-			a.AttachHash = &newID
-		}
-		for j := range a.Pool {
-			newID, ok := remapFileID(a.Pool[j].FileID, uploads)
-			if !ok {
-				return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportArchiveInvalid"})
-			}
-			a.Pool[j].FileID = newID
-		}
-	}
-	if ch.ContainerConfig != nil {
-		if err := k8stool.ValidContainerConfig(*ch.ContainerConfig); err != nil {
-			return err.Error()
-		}
-	}
-	if err := attachmentpool.Validate(ch); err != nil {
-		return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: err.Error()})
-	}
-	if msg := validateJudgeScript(c, ch.JudgeConfig, ch.FlagType); msg != "" {
-		return ch.Name + ": " + msg
-	}
-	return ""
-}
-
-// AdminImport 导入题目或比赛（multipart 字段 file）
+// AdminImport 导入题目包或比赛包（multipart 字段 file）
 func AdminImport(c *gin.Context) {
 	user := c.MustGet("user").(models.User)
+	invalid := func(err error) {
+		msg := i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportArchiveInvalid"})
+		var perr *challengepack.Error
+		if errors.As(err, &perr) {
+			msg = perr.Error()
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": msg})
+	}
 
 	fh, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportArchiveInvalid"})})
+		invalid(err)
 		return
 	}
 	f, err := fh.Open()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportArchiveInvalid"})})
+		invalid(err)
 		return
 	}
 	defer f.Close()
 	zr, err := zip.NewReader(f, fh.Size)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportArchiveInvalid"})})
+		invalid(err)
 		return
 	}
-
-	manifest, uploads, err := importArchive(zr, user.UserID)
+	fsys, err := challengepack.Root(zr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportArchiveInvalid"})})
+		invalid(err)
 		return
 	}
-	removeFiles := func() {
-		for _, up := range uploads {
-			os.Remove(up.FilePath)
-		}
+	p, err := challengepack.Read(fsys)
+	if err != nil {
+		invalid(err)
+		return
 	}
 
-	// 旧题目 id -> 题目，导出时的 id 只用于比赛题目关联
-	oldIDs := make([]int64, len(manifest.Challenges))
-	for i := range manifest.Challenges {
-		ch := &manifest.Challenges[i]
-		if ch.ChallengeID != nil {
-			oldIDs[i] = *ch.ChallengeID
-		}
-		if msg := prepareImportedChallenge(c, ch, uploads); msg != "" {
-			removeFiles()
-			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": msg})
-			return
-		}
+	files, err := copyPackFiles(fsys, p, user.UserID)
+	if err != nil {
+		invalid(err)
+		return
+	}
+	items, err := prepareImport(c, p, files)
+	if err != nil {
+		files.remove(false)
+		invalid(err)
+		return
 	}
 
-	var createdGame *models.Game
-	gameChallengeCount, noticeCount := 0, 0
+	result := importResult{Type: "challenges", ChallengeCount: len(items), Renamed: []renamedSlug{}}
+	if p.Game != nil {
+		result.Type = "game"
+	}
 	err = dbtool.DB().Transaction(func(tx *gorm.DB) error {
-		if len(uploads) > 0 {
-			rows := make([]models.Upload, 0, len(uploads))
-			for _, up := range uploads {
-				rows = append(rows, up)
-			}
-			if err := tx.Create(&rows).Error; err != nil {
-				return err
-			}
-		}
-
-		idMap := map[int64]int64{}
-		for i := range manifest.Challenges {
-			ch := &manifest.Challenges[i]
-			if err := tx.Omit(clause.Associations).Create(ch).Error; err != nil {
-				return err
-			}
-			idMap[oldIDs[i]] = *ch.ChallengeID
-		}
-
-		if manifest.Type != exportTypeGame {
-			return nil
-		}
-		game := manifest.Game.Game
-		game.Name = CopiedGamePrefix + game.Name
-		game.Visible = false
-		game.Poster = remapDownloadURL(game.Poster, uploads)
-		game.GameIconLight = remapDownloadURL(game.GameIconLight, uploads)
-		game.GameIconDark = remapDownloadURL(game.GameIconDark, uploads)
-		challenges := make([]models.GameChallenge, 0, len(manifest.Game.Challenges))
-		for _, gc := range manifest.Game.Challenges {
-			newID, ok := idMap[gc.ChallengeID]
-			if !ok {
-				return errImportInvalid
-			}
-			gc.ChallengeID = newID
-			challenges = append(challenges, gc)
-		}
-		created, err := createCopiedGame(tx, game, manifest.Game.Groups, challenges)
+		bySlug, err := importChallenges(tx, items, files, &result)
 		if err != nil {
 			return err
 		}
-		for _, n := range manifest.Game.Notices {
-			n.NoticeID = 0
-			n.GameID = created.GameID
-			if err := tx.Create(&n).Error; err != nil {
+		if p.Game != nil {
+			if err := importGame(c, tx, p.Game, bySlug, files, &result); err != nil {
 				return err
 			}
 		}
-		// 确认比赛题目全部建好，避免出现没有题目的新比赛
-		var count int64
-		if err := tx.Model(&models.GameChallenge{}).Where("game_id = ?", created.GameID).Count(&count).Error; err != nil {
-			return err
+		rows := make([]models.Upload, 0, len(files))
+		for _, s := range files {
+			if s.used {
+				rows = append(rows, s.upload)
+			}
 		}
-		if count != int64(len(challenges)) {
-			return fmt.Errorf("imported %d game challenges, expected %d", count, len(challenges))
+		if len(rows) > 0 {
+			return tx.Create(&rows).Error
 		}
-		createdGame = &created
-		gameChallengeCount = len(challenges)
-		noticeCount = len(manifest.Game.Notices)
 		return nil
 	})
 	if err != nil {
-		removeFiles()
-		message := i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportFailed"})
-		if errors.Is(err, errImportInvalid) {
-			message = i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportArchiveInvalid"})
+		files.remove(false)
+		var perr *challengepack.Error
+		if errors.As(err, &perr) {
+			invalid(err)
+			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": message})
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "ImportFailed"})})
 		return
 	}
-
-	data := gin.H{
-		"type":            manifest.Type,
-		"challenge_count": len(manifest.Challenges),
-	}
-	if createdGame != nil {
-		data["game_id"] = createdGame.GameID
-		data["game_name"] = createdGame.Name
-		data["game_challenge_count"] = gameChallengeCount
-		data["notice_count"] = noticeCount
-	}
-	c.JSON(http.StatusOK, gin.H{"code": 200, "data": data})
+	// 复用题库题目时包里的文件没有用到
+	files.remove(true)
+	c.JSON(http.StatusOK, gin.H{"code": 200, "data": result})
 }

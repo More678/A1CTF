@@ -68,9 +68,9 @@ func generateUniqueFlag(p *CreateTeamFlagPayload, template string, used map[stri
 }
 
 // usedFlags 本比赛本题目下已经分配出去的所有 flag（包括各分段的 flag）
-func usedFlags(gameID, challengeID int64) (map[string]struct{}, error) {
+func usedFlags(tx *gorm.DB, gameID, challengeID int64) (map[string]struct{}, error) {
 	var rows []models.TeamFlag
-	if err := dbtool.DB().Model(&models.TeamFlag{}).Select("flag_content", "part_flags").Where("game_id = ? AND challenge_id = ?", gameID, challengeID).Find(&rows).Error; err != nil {
+	if err := tx.Model(&models.TeamFlag{}).Select("flag_content", "part_flags").Where("game_id = ? AND challenge_id = ?", gameID, challengeID).Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("failed to get flags: %w", err)
 	}
 	used := make(map[string]struct{}, len(rows))
@@ -115,63 +115,69 @@ func HandleTeamCreateTask(ctx context.Context, t *asynq.Task) error {
 		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
 	}
 
-	used, err := usedFlags(p.GameID, p.ChallengeID)
-	if err != nil {
-		return err
-	}
-
-	var existingFlag models.TeamFlag
-	result := dbtool.DB().Where("team_id = ? AND game_id = ? AND challenge_id = ?", p.TeamID, p.GameID, p.ChallengeID).First(&existingFlag)
-	if result.Error == nil {
-		// 已经有 FLAG：分段题目后来新增了分段 flag 模板时，补齐缺少的分段 flag
-		changed, err := fillPartFlags(&p, &existingFlag.PartFlags, used)
-		if err != nil {
-			zaphelper.Logger.Error("Failed to create part flags for team", zap.Int64("team_id", p.TeamID), zap.Int64("game_id", p.GameID), zap.Int64("challenge_id", p.ChallengeID), zap.Error(err))
+	logFields := []zap.Field{zap.Int64("team_id", p.TeamID), zap.Int64("game_id", p.GameID), zap.Int64("challenge_id", p.ChallengeID)}
+	// 同一比赛同一题目的 flag 生成串行执行：读出已用 flag 到写入之间不会有别的队伍插进来，保证 flag 不重复
+	err := dbtool.DB().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", fmt.Sprintf("team_flag:%d:%d", p.GameID, p.ChallengeID)).Error; err != nil {
 			return err
 		}
-		if !changed {
-			// 已经有 flag 且分段 flag 齐全，正常结束（不要进归档，否则同一 TaskID 之后无法再入队补齐分段 flag）
-			ristretto_tool.InvalidateTeamFlags(p.GameID, p.ChallengeID)
+
+		used, err := usedFlags(tx, p.GameID, p.ChallengeID)
+		if err != nil {
+			return err
+		}
+
+		var existingFlag models.TeamFlag
+		result := tx.Where("team_id = ? AND game_id = ? AND challenge_id = ?", p.TeamID, p.GameID, p.ChallengeID).First(&existingFlag)
+		if result.Error == nil {
+			// 已经有 FLAG：分段题目后来新增了分段 flag 模板时，补齐缺少的分段 flag
+			partChanged, err := fillPartFlags(&p, &existingFlag.PartFlags, used)
+			if err != nil {
+				zaphelper.Logger.Error("Failed to create part flags for team", append(logFields, zap.Error(err))...)
+				return err
+			}
+			if !partChanged {
+				// 已经有 flag 且分段 flag 齐全，正常结束（不要进归档，否则同一 TaskID 之后无法再入队补齐分段 flag）
+				return nil
+			}
+			if err := tx.Model(&existingFlag).Update("part_flags", existingFlag.PartFlags).Error; err != nil {
+				return fmt.Errorf("failed to update part flags: %w", err)
+			}
+			zaphelper.Logger.Info("Successfully created part flags for team", logFields...)
 			return nil
 		}
-		if err := dbtool.DB().Model(&existingFlag).Update("part_flags", existingFlag.PartFlags).Error; err != nil {
-			return fmt.Errorf("failed to update part flags: %w", err)
+		if !errors.Is(result.Error, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("failed to get team flag: %w", result.Error)
 		}
-		ristretto_tool.InvalidateTeamFlags(p.GameID, p.ChallengeID)
-		zaphelper.Logger.Info("Successfully created part flags for team", zap.Int64("team_id", p.TeamID), zap.Int64("game_id", p.GameID), zap.Int64("challenge_id", p.ChallengeID))
+
+		flag, err := generateUniqueFlag(&p, p.FlagTemplate, used)
+		if err != nil {
+			zaphelper.Logger.Error("Failed to create flag for team", append(logFields, zap.Error(err))...)
+			return err
+		}
+
+		var partFlags models.PartFlags
+		if _, err := fillPartFlags(&p, &partFlags, used); err != nil {
+			zaphelper.Logger.Error("Failed to create part flags for team", append(logFields, zap.Error(err))...)
+			return err
+		}
+
+		if err := tx.Create(&models.TeamFlag{
+			GameID:      p.GameID,
+			ChallengeID: p.ChallengeID,
+			TeamID:      p.TeamID,
+			FlagContent: flag,
+			PartFlags:   partFlags,
+		}).Error; err != nil {
+			return fmt.Errorf("failed to create flag: %w", err)
+		}
+		zaphelper.Logger.Info("Successfully created flag for team", logFields...)
 		return nil
-	}
+	})
 
-	flag, err := generateUniqueFlag(&p, p.FlagTemplate, used)
-	if err != nil {
-		zaphelper.Logger.Error("Failed to create flag for team", zap.Int64("team_id", p.TeamID), zap.Int64("game_id", p.GameID), zap.Int64("challenge_id", p.ChallengeID), zap.Error(err))
-		return err
-	}
-
-	var partFlags models.PartFlags
-	if _, err := fillPartFlags(&p, &partFlags, used); err != nil {
-		zaphelper.Logger.Error("Failed to create part flags for team", zap.Int64("team_id", p.TeamID), zap.Int64("game_id", p.GameID), zap.Int64("challenge_id", p.ChallengeID), zap.Error(err))
-		return err
-	}
-
-	err = dbtool.DB().Create(&models.TeamFlag{
-		GameID:      p.GameID,
-		ChallengeID: p.ChallengeID,
-		TeamID:      p.TeamID,
-		FlagContent: flag,
-		PartFlags:   partFlags,
-	}).Error
-
+	// 提交之后再清缓存，避免缓存读到提交前的数据
 	if err == nil {
 		ristretto_tool.InvalidateTeamFlags(p.GameID, p.ChallengeID)
-		zaphelper.Logger.Info("Successfully created flag for team", zap.Int64("team_id", p.TeamID), zap.Int64("game_id", p.GameID), zap.Int64("challenge_id", p.ChallengeID))
-		return nil
 	}
-
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		// 任务重试
-		return fmt.Errorf("[TeamID: %d, GameID: %d, ChallengeID: %d] flag already exists for %s, retry", p.TeamID, p.GameID, p.ChallengeID, flag)
-	}
-
-	return fmt.Errorf("failed to create flag: %w", err)
+	return err
 }

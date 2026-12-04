@@ -1,5 +1,6 @@
-// Package attachmentpool 实现「动态Flag（附件池）」：出题人预先上传 N 个文件，每个文件对应一个 flag，
-// 按 hash(team_hash + challenge_id) % N 给队伍分配一个条目。分配结果写入 team_flags 后固定，
+// Package attachmentpool 实现「动态Flag（附件池）」：出题人预先上传 N 个文件，每个文件对应一个 flag。
+// 给队伍分配本场比赛里分到队伍最少的条目，从 hash(team_hash + challenge_id) % N 开始找，
+// 队伍数不超过条目数时每队条目都不同，超过时才会多队共用。分配结果写入 team_flags 后固定，
 // 之后通过「队伍 flag -> 池中条目」反查文件。
 package attachmentpool
 
@@ -75,6 +76,37 @@ func Index(teamHash string, challengeID int64, n int) int {
 	return int(binary.BigEndian.Uint64(sum[:8]) % uint64(n))
 }
 
+// PickEntry 从 start 开始依次查看，返回分到队伍最少的条目序号。counts 为本场比赛各 flag 已分到的队伍数
+func PickEntry(pool []models.AttachmentPoolEntry, counts map[string]int, start int) int {
+	best := -1
+	for i := range pool {
+		idx := (start + i) % len(pool)
+		if best < 0 || counts[pool[idx].Flag] < counts[pool[best].Flag] {
+			best = idx
+		}
+	}
+	return best
+}
+
+// flagCounts 本场比赛本题各 flag 已分到的队伍数
+func flagCounts(tx *gorm.DB, gameID, challengeID int64) (map[string]int, error) {
+	type row struct {
+		FlagContent string
+		Count       int
+	}
+	var rows []row
+	if err := tx.Model(&models.TeamFlag{}).Select("flag_content, COUNT(*) AS count").
+		Where("game_id = ? AND challenge_id = ?", gameID, challengeID).
+		Group("flag_content").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	counts := make(map[string]int, len(rows))
+	for _, r := range rows {
+		counts[r.FlagContent] = r.Count
+	}
+	return counts, nil
+}
+
 // EntryForFlag 用队伍的 flag 反查池中条目，找不到返回 nil（条目已被删除）
 func EntryForFlag(pool []models.AttachmentPoolEntry, flag string) *models.AttachmentPoolEntry {
 	for i := range pool {
@@ -96,7 +128,7 @@ func EntryIndexForFlag(pool []models.AttachmentPoolEntry, flag string) int {
 }
 
 // EnsureTeamFlag 确保队伍在该比赛该题目下有附件池 flag，没有则同步分配并写入 team_flags。
-// 使用事务级 advisory lock 防止并发请求重复插入。
+// 使用事务级 advisory lock（按比赛题目）防止并发请求重复插入，也保证并发分配时各队拿到的条目是均衡的。
 func EnsureTeamFlag(db *gorm.DB, gameID, challengeID, teamID int64, teamHash string, pool []models.AttachmentPoolEntry) (*models.TeamFlag, error) {
 	if len(pool) == 0 {
 		return nil, ErrPoolEmpty
@@ -104,7 +136,7 @@ func EnsureTeamFlag(db *gorm.DB, gameID, challengeID, teamID int64, teamHash str
 
 	var result models.TeamFlag
 	err := db.Transaction(func(tx *gorm.DB) error {
-		lockKey := fmt.Sprintf("team_flag:%d:%d:%d", gameID, challengeID, teamID)
+		lockKey := fmt.Sprintf("pool_flag:%d:%d", gameID, challengeID)
 		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", lockKey).Error; err != nil {
 			return err
 		}
@@ -117,11 +149,15 @@ func EnsureTeamFlag(db *gorm.DB, gameID, challengeID, teamID int64, teamHash str
 			return err
 		}
 
+		counts, err := flagCounts(tx, gameID, challengeID)
+		if err != nil {
+			return err
+		}
 		result = models.TeamFlag{
 			GameID:      gameID,
 			ChallengeID: challengeID,
 			TeamID:      teamID,
-			FlagContent: pool[Index(teamHash, challengeID, len(pool))].Flag,
+			FlagContent: pool[PickEntry(pool, counts, Index(teamHash, challengeID, len(pool)))].Flag,
 		}
 		return tx.Create(&result).Error
 	})
@@ -146,13 +182,6 @@ func RemovedFlags(oldPool, newPool []models.AttachmentPoolEntry) []string {
 	return removed
 }
 
-// unsolvedTeamFlags 查询该题目（所有比赛）下尚未解出的队伍的 team_flags
-func unsolvedTeamFlags(tx *gorm.DB, challengeID int64) *gorm.DB {
-	return tx.Model(&models.TeamFlag{}).
-		Where("team_flags.challenge_id = ?", challengeID).
-		Where("NOT EXISTS (SELECT 1 FROM solves s WHERE s.game_id = team_flags.game_id AND s.challenge_id = team_flags.challenge_id AND s.team_id = team_flags.team_id AND s.solve_status = ?)", models.SolveCorrect)
-}
-
 // CountAffectedTeams 统计分配到指定 flag 的队伍数（所有比赛，含已解出）
 func CountAffectedTeams(tx *gorm.DB, challengeID int64, flags []string) (int64, error) {
 	if len(flags) == 0 {
@@ -163,7 +192,43 @@ func CountAffectedTeams(tx *gorm.DB, challengeID int64, flags []string) (int64, 
 	return count, err
 }
 
-// ReassignUnsolved 按当前池为所有未解出的队伍重新计算分配，原地 UPDATE flag_content（flag_id 不变，
+// ReassignTeam 重新分配时一支未解出队伍的当前状态
+type ReassignTeam struct {
+	FlagID   int64
+	Flag     string
+	TeamHash string
+}
+
+// PlanReassign 计算一场比赛里未解出队伍的新 flag（与 teams 一一对应）。solved 为已解出队伍的 flag，保持不变。
+// 当前条目还在池中、且该条目的队伍数没超过平均值（向上取整）的队伍保留原条目，其余队伍分到队伍最少的条目
+func PlanReassign(challengeID int64, pool []models.AttachmentPoolEntry, solved []string, teams []ReassignTeam) []string {
+	inPool := make(map[string]bool, len(pool))
+	for _, e := range pool {
+		inPool[e.Flag] = true
+	}
+	counts := make(map[string]int, len(pool))
+	for _, f := range solved {
+		counts[f]++
+	}
+	limit := (len(solved) + len(teams) + len(pool) - 1) / len(pool)
+
+	result := make([]string, len(teams))
+	for i, t := range teams {
+		if inPool[t.Flag] && counts[t.Flag] < limit {
+			result[i] = t.Flag
+			counts[t.Flag]++
+		}
+	}
+	for i, t := range teams {
+		if result[i] == "" {
+			result[i] = pool[PickEntry(pool, counts, Index(t.TeamHash, challengeID, len(pool)))].Flag
+			counts[result[i]]++
+		}
+	}
+	return result
+}
+
+// ReassignUnsolved 按当前池为所有未解出的队伍重新分配（按比赛分别均衡），原地 UPDATE flag_content（flag_id 不变，
 // 保留关联的提交与作弊记录）。返回发生变化的队伍数和涉及的比赛 ID。
 func ReassignUnsolved(tx *gorm.DB, challengeID int64, pool []models.AttachmentPoolEntry) (int, []int64, error) {
 	if len(pool) == 0 {
@@ -175,32 +240,51 @@ func ReassignUnsolved(tx *gorm.DB, challengeID int64, pool []models.AttachmentPo
 		GameID      int64
 		FlagContent string
 		TeamHash    string
+		Solved      bool
 	}
 	var rows []row
-	if err := unsolvedTeamFlags(tx, challengeID).
-		Select("team_flags.flag_id, team_flags.game_id, team_flags.flag_content, teams.team_hash").
+	if err := tx.Model(&models.TeamFlag{}).
+		Select(`team_flags.flag_id, team_flags.game_id, team_flags.flag_content, teams.team_hash,
+			EXISTS (SELECT 1 FROM solves s WHERE s.game_id = team_flags.game_id AND s.challenge_id = team_flags.challenge_id AND s.team_id = team_flags.team_id AND s.solve_status = ?) AS solved`, models.SolveCorrect).
 		Joins("JOIN teams ON teams.team_id = team_flags.team_id").
+		Where("team_flags.challenge_id = ?", challengeID).
+		Order("team_flags.flag_id").
 		Scan(&rows).Error; err != nil {
 		return 0, nil, err
 	}
 
-	changed := 0
-	gameSet := make(map[int64]struct{})
+	type gameRows struct {
+		solved []string
+		teams  []ReassignTeam
+	}
+	games := make(map[int64]*gameRows)
+	gameIDs := make([]int64, 0)
 	for _, r := range rows {
-		gameSet[r.GameID] = struct{}{}
-		newFlag := pool[Index(r.TeamHash, challengeID, len(pool))].Flag
-		if newFlag == r.FlagContent {
-			continue
+		g, ok := games[r.GameID]
+		if !ok {
+			g = &gameRows{}
+			games[r.GameID] = g
+			gameIDs = append(gameIDs, r.GameID)
 		}
-		if err := tx.Model(&models.TeamFlag{}).Where("flag_id = ?", r.FlagID).Update("flag_content", newFlag).Error; err != nil {
-			return 0, nil, err
+		if r.Solved {
+			g.solved = append(g.solved, r.FlagContent)
+		} else {
+			g.teams = append(g.teams, ReassignTeam{FlagID: r.FlagID, Flag: r.FlagContent, TeamHash: r.TeamHash})
 		}
-		changed++
 	}
 
-	gameIDs := make([]int64, 0, len(gameSet))
-	for id := range gameSet {
-		gameIDs = append(gameIDs, id)
+	changed := 0
+	for _, id := range gameIDs {
+		g := games[id]
+		for i, newFlag := range PlanReassign(challengeID, pool, g.solved, g.teams) {
+			if newFlag == g.teams[i].Flag {
+				continue
+			}
+			if err := tx.Model(&models.TeamFlag{}).Where("flag_id = ?", g.teams[i].FlagID).Update("flag_content", newFlag).Error; err != nil {
+				return 0, nil, err
+			}
+			changed++
+		}
 	}
 	return changed, gameIDs, nil
 }

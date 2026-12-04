@@ -30,6 +30,7 @@ import { Bitcoin, Cloud, FileCode, Github, PlusCircle, Save, ScanBarcode, Shield
 import { Binary, Bot, Bug, FileSearch, GlobeLock, HardDrive, MessageSquareLock, Radar, Smartphone, SquareCode } from "lucide-react"
 import { AdminChallengeConfig } from "utils/A1API";
 import { api } from "utils/ApiHelper";
+import { envToString, stringToEnv } from "utils/containerEnv";
 import { toast } from 'react-toastify/unstyled';
 import { UploadFileDialog } from "components/dialogs/UploadFileDialog";
 import { Switch } from "components/ui/switch";
@@ -38,7 +39,8 @@ import useSWR from "swr";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { JudgeScriptEditor, useScriptFlagConfig } from "components/admin/judge/JudgeScriptEditor";
-import { PoolFlagSection, refinePoolForm, useFlagTypeSwitch, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
+import { refinePoolForm, useFlagTypeSwitch, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
+import { DisabledHint } from 'components/admin/DisabledHint';
 
 interface ContainerFormProps {
     control: any;
@@ -566,25 +568,6 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
         )
     }).superRefine((values, ctx) => refinePoolForm(values, ctx, t));
 
-    const env_to_string = (data: { name: string, value: string }[]) => {
-
-        let env = ""
-        data.forEach((item) => {
-            env += `${item.name}=${item.value},`
-        })
-        return env.substring(0, env.length - 1)
-    }
-
-    const string_to_env = (data: string): { name: string, value: string }[] => {
-        const env: { name: string, value: string }[] = []
-
-        data.split(",").forEach((item) => {
-            const [name, value] = item.split("=")
-            env.push({ name, value })
-        })
-
-        return env
-    }
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
@@ -605,7 +588,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                 name: e.name,
                 image: e.image,
                 command: e.command || [],
-                env: e.env ? env_to_string(e.env) : "",
+                env: e.env ? envToString(e.env) : "",
                 expose_ports: e.expose_ports.map((e2) => (
                     {
                         name: e2.name,
@@ -650,7 +633,6 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
     const judgeType = useWatch({ control: form.control, name: "judge_config.judge_type" });
     const flagTemplate = useWatch({ control: form.control, name: "judge_config.flag_template" });
 
-    const flagType = useWatch({ control: form.control, name: "flag_type" });
     // 评测脚本声明了 FLAG_TYPE 时，Flag 类型由脚本决定
     const scriptFlag = useScriptFlagConfig(form);
     const { t: tScript } = useTranslation('judge_script');
@@ -668,7 +650,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                 name: e.name,
                 image: e.image,
                 command: e.command,
-                env: (e.env && e.env != "") ? string_to_env(e.env || "") : [],
+                env: (e.env && e.env != "") ? stringToEnv(e.env || "") : [],
                 expose_ports: e.expose_ports,
                 cpu_limit: e.cpu_limit,
                 memory_limit: e.memory_limit,
@@ -694,7 +676,8 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
             {poolConfirmDialog}
             {flagTypeSwitchDialog}
             <div className="space-y-8 w-full">
-                <div className="flex gap-10 items-center">
+                {/* 顶部对齐：三项的标签和输入框各在同一高度 */}
+                <div className="flex gap-10 items-start">
                     <div className="w-1/3">
                         <FormField
                             control={form.control}
@@ -745,7 +728,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                                         </SelectContent>
                                     </Select>
                                     <FormDescription>
-                                        请选择一个评测模式
+                                        请选择题目类型
                                     </FormDescription>
                                 </FormItem>
                             )}
@@ -763,27 +746,29 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                                         <FormMessage className="text-[14px]" />
                                     </div>
                                     {/* 比赛内的评测模式只在「基本设置」页修改，这里只读 */}
-                                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled>
-                                        <FormControl>
-                                            <SelectTrigger>
-                                                <SelectValue placeholder="选择一个评测模式" />
-                                            </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent className="w-full flex">
-                                            <SelectItem value="DYNAMIC">
-                                                <div className="w-full flex gap-2 items-center h-[30px]">
-                                                    <ScanBarcode size={21} />
-                                                    <span className="text-[14px] font-bold">文字匹配</span>
-                                                </div>
-                                            </SelectItem>
-                                            <SelectItem value="SCRIPT">
-                                                <div className="w-full flex gap-2 items-center h-[30px]">
-                                                    <FileCode size={21} />
-                                                    <span className="text-[14px] font-bold">脚本匹配</span>
-                                                </div>
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
+                                    <DisabledHint tone="muted" hint={"评测模式请在「基本设置」中修改"}>
+                                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled>
+                                            <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="选择一个评测模式" />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent className="w-full flex">
+                                                <SelectItem value="DYNAMIC">
+                                                    <div className="w-full flex gap-2 items-center h-[30px]">
+                                                        <ScanBarcode size={21} />
+                                                        <span className="text-[14px] font-bold">文字匹配</span>
+                                                    </div>
+                                                </SelectItem>
+                                                <SelectItem value="SCRIPT">
+                                                    <div className="w-full flex gap-2 items-center h-[30px]">
+                                                        <FileCode size={21} />
+                                                        <span className="text-[14px] font-bold">脚本匹配</span>
+                                                    </div>
+                                                </SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </DisabledHint>
                                     <FormDescription>
                                         评测模式请在「基本设置」中修改
                                     </FormDescription>
@@ -826,41 +811,36 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                                 <div className="flex-1" />
                                 <FormMessage className="text-[14px]" />
                             </div>
-                            <Select onValueChange={(e) => switchFlagType(e, field.onChange)} value={field.value} disabled={!!scriptFlag.flagType}>
-                                <FormControl>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="选择一个Flag类型" />
-                                    </SelectTrigger>
-                                </FormControl>
-                                <SelectContent className="w-full flex">
-                                    <SelectItem key="FlagTypeDynamic" value="FlagTypeDynamic">
-                                        <div className="w-full flex gap-2 items-center h-[30px]">
-                                            <span className="text-[14px] font-bold">动态Flag (强制启用Leet)</span>
-                                        </div>
-                                    </SelectItem>
-                                    <SelectItem key="FlagTypeStatic" value="FlagTypeStatic">
-                                        <div className="w-full flex gap-2 items-center h-[30px]">
-                                            <span className="text-[14px] font-bold">静态Flag (无反作弊)</span>
-                                        </div>
-                                    </SelectItem>
-                                    <SelectItem key="FlagTypeAttachmentPool" value="FlagTypeAttachmentPool">
-                                        <div className="w-full flex gap-2 items-center h-[30px]">
-                                            <span className="text-[14px] font-bold">动态Flag（附件池）</span>
-                                        </div>
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <FormDescription>
-                                {scriptFlag.flagType
-                                    ? tScript('form_lock.flag_type')
-                                    : "请务必正确选择 Flag 类型, 在动态 Flag 模式下平台回使用Leet为每只队伍生成不同但是看起来相似的 Flag, 请你不要使用过短的 Flag"}
-                            </FormDescription>
+                            {/* Flag 类型和附件池在「基本设置」页修改，这里只读 */}
+                            <DisabledHint tone={scriptFlag.flagType ? 'warning' : 'muted'} hint={scriptFlag.flagType ? tScript('form_lock.flag_type') : "Flag类型和附件池请在「基本设置」中修改"}>
+                                <Select onValueChange={(e) => switchFlagType(e, field.onChange)} value={field.value} disabled>
+                                    <FormControl>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="选择一个Flag类型" />
+                                        </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent className="w-full flex">
+                                        <SelectItem key="FlagTypeDynamic" value="FlagTypeDynamic">
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <span className="text-[14px] font-bold">动态Flag (强制启用Leet)</span>
+                                            </div>
+                                        </SelectItem>
+                                        <SelectItem key="FlagTypeStatic" value="FlagTypeStatic">
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <span className="text-[14px] font-bold">静态Flag (无反作弊)</span>
+                                            </div>
+                                        </SelectItem>
+                                        <SelectItem key="FlagTypeAttachmentPool" value="FlagTypeAttachmentPool">
+                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                <span className="text-[14px] font-bold">动态Flag（附件池）</span>
+                                            </div>
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </DisabledHint>
                         </FormItem>
                     )}
                 />
-                {flagType == "FlagTypeAttachmentPool" && (
-                    <PoolFlagSection control={form.control} form={form} challengeId={challengeInfo?.challenge_id} />
-                )}
 
                 {judgeType === "SCRIPT" && (
                     <FormField

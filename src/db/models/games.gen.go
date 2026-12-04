@@ -85,3 +85,16 @@ type Game struct {
 func (*Game) TableName() string {
 	return TableNameGame
 }
+
+// StageEnded 题目所属阶段在 t 时是否已经结束（[start, end) 语义）。不属于任何阶段或阶段不存在时返回 false
+func (g *Game) StageEnded(stageName *string, t time.Time) bool {
+	if stageName == nil || g.Stages == nil {
+		return false
+	}
+	for _, stage := range *g.Stages {
+		if stage.StageName == *stageName {
+			return !t.Before(stage.EndTime)
+		}
+	}
+	return false
+}

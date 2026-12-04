@@ -21,6 +21,8 @@ import EditorDialog from 'components/modules/EditorDialog';
 import AlertConformer from 'components/modules/AlertConformer';
 import ChallengeScoreGraph from 'components/modules/ChallengeScoreGraph';
 import { LibrarySyncBar } from './LibrarySyncBar';
+import { PoolFlagSection, useFlagTypeSwitch } from 'components/admin/AttachmentPoolEditor';
+import { DisabledHint } from 'components/admin/DisabledHint';
 
 interface JudgeConfigFormProps {
     /** react-hook-form control 对象 */
@@ -38,19 +40,15 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
     const { t: tScript } = useTranslation('judge_script');
     const { t: tEdit } = useTranslation('challenge_edit');
 
-    // 根据评测类型动态渲染 flag / script 输入框；flag_type 是题库题目的属性，这里只读
+    // 根据评测类型动态渲染 flag / script 输入框；flag_type 和附件池属于题库题目，保存时写回题库
     const [judgeType, flagTemplate, challengeId, flagType] = useWatch({
         control,
         name: [`judge_config.judge_type`, `judge_config.flag_template`, `challenge_id`, `flag_type`],
     });
-    const flagTypeLabel: Record<string, string> = {
-        FlagTypeDynamic: tEdit('form.flag.dynamic'),
-        FlagTypeStatic: tEdit('form.flag.static'),
-        FlagTypeAttachmentPool: tEdit('form.flag.pool'),
-    };
 
-    // 评测脚本声明了 FLAG 时 flag 模板由脚本决定（Flag 类型属于题库题目，这里不同步）
-    useScriptFlagConfig(form, false);
+    // 评测脚本声明了 FLAG_TYPE / FLAG 时，Flag 类型和 flag 模板由脚本决定
+    const scriptFlag = useScriptFlagConfig(form);
+    const { change: switchFlagType, dialog: flagTypeSwitchDialog } = useFlagTypeSwitch(form);
 
     // Hints 动态字段
     const {
@@ -73,38 +71,29 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
 
     return (
         <>
-            {flagType && (
-                <div className="flex flex-col gap-1 select-none">
-                    <span className="text-sm font-medium">{tEdit('form.flag.in_game_type')}</span>
-                    <div className="flex items-center h-9 rounded-md border border-border/50 bg-foreground/5 px-3 text-[14px] font-bold">
-                        {flagTypeLabel[flagType] ?? flagType}
-                    </div>
-                    <span className="text-[13px] text-muted-foreground">{tEdit('form.flag.in_game_type_description')}</span>
-                </div>
-            )}
-
+            {flagTypeSwitchDialog}
             {challengeId ? <LibrarySyncBar form={form} challengeId={challengeId} /> : null}
 
-            {/* 评测模式选择 */}
-            <FormField
-                control={form.control}
-                name={`judge_config.judge_type`}
-                render={({ field }) => (
-                    <FormItem className="select-none">
-                        <div className="flex items-center h-[20px]">
-                            <FormLabel>{tScript('mode.label')}</FormLabel>
-                            <div className="flex-1" />
-                            <FormMessage className="text-[14px]" />
-                        </div>
-                        <FormControl>
-                            <Select
-                                onValueChange={field.onChange}
-                                defaultValue={field.value}
-                            >
+            <span className="text-lg font-bold">评测设置</span>
 
-                                <SelectTrigger>
-                                    <SelectValue placeholder={tScript('mode.placeholder')} />
-                                </SelectTrigger>
+            {/* 评测模式和 Flag 类型始终并排显示，无法修改时禁用并给出提示 */}
+            <div className="grid grid-cols-2 gap-4 items-start">
+                <FormField
+                    control={form.control}
+                    name={`judge_config.judge_type`}
+                    render={({ field }) => (
+                        <FormItem className="select-none">
+                            <div className="flex items-center h-[20px]">
+                                <FormLabel>{tScript('mode.label')}</FormLabel>
+                                <div className="flex-1" />
+                                <FormMessage className="text-[14px]" />
+                            </div>
+                            <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder={tScript('mode.placeholder')} />
+                                    </SelectTrigger>
+                                </FormControl>
                                 <SelectContent className="w-full flex">
                                     <SelectItem value="DYNAMIC">
                                         <div className="w-full flex gap-2 items-center h-[30px]">
@@ -120,28 +109,50 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
-                        </FormControl>
-                        <FormDescription>{tScript('mode.description')}</FormDescription>
-                    </FormItem>
-                )}
-            />
+                            <FormDescription>{tScript('mode.description')}</FormDescription>
+                        </FormItem>
+                    )}
+                />
 
-            <FormField
-                control={form.control}
-                name={`enable_blood_reward`}
-                render={({ field }) => (
-                    <FormItem className="flex flex-row items-center space-y-0 justify-between rounded-xl border border-border/50 p-4">
-                        <div className="space-y-0.5">
-                            <FormLabel>三血加分</FormLabel>
-                            <FormDescription>是否开启三血加分</FormDescription>
-                        </div>
-                        <FormControl>
-                            <Switch checked={field.value} onCheckedChange={field.onChange} />
-                        </FormControl>
-                    </FormItem>
-                )}
-            />
+                <FormField
+                    control={form.control}
+                    name="flag_type"
+                    render={({ field }) => (
+                        <FormItem className="select-none">
+                            <div className="flex items-center h-[20px]">
+                                <FormLabel>{tEdit('form.flag.label')}</FormLabel>
+                                <div className="flex-1" />
+                                <FormMessage className="text-[14px]" />
+                            </div>
+                            <DisabledHint tone={scriptFlag.flagType ? 'warning' : undefined} hint={tScript('form_lock.flag_type')}>
+                                <Select onValueChange={(e) => switchFlagType(e, field.onChange)} value={field.value} disabled={!!scriptFlag.flagType}>
+                                    <FormControl>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder={tEdit('form.flag.placeholder')} />
+                                        </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent className="w-full flex">
+                                        <SelectItem value="FlagTypeDynamic">
+                                            <span className="text-[14px] font-bold">{tEdit('form.flag.dynamic')}</span>
+                                        </SelectItem>
+                                        <SelectItem value="FlagTypeStatic">
+                                            <span className="text-[14px] font-bold">{tEdit('form.flag.static')}</span>
+                                        </SelectItem>
+                                        <SelectItem value="FlagTypeAttachmentPool">
+                                            <span className="text-[14px] font-bold">{tEdit('form.flag.pool')}</span>
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </DisabledHint>
+                            <FormDescription>{tEdit('form.flag.in_game_type_description')}</FormDescription>
+                        </FormItem>
+                    )}
+                />
+            </div>
 
+            {flagType === 'FlagTypeAttachmentPool' && (
+                <PoolFlagSection control={control} form={form} challengeId={challengeId} />
+            )}
             {/* 文字匹配显示 Flag 输入框和模板变量说明，脚本匹配显示评测脚本（flag 模板由脚本里的 FLAG 声明） */}
             {flagType !== 'FlagTypeAttachmentPool' && judgeType !== 'SCRIPT' && (
                 <FormField
@@ -190,21 +201,8 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                     )}
                 />
             )}
-            {/* 所属阶段 */}
-            {/* <FormField
-                control={form.control}
-                name={`belong_stage`}
-                render={({ field }) => (
-                    <FormItem className="select-none">
-                        <div className="flex items-center h-[20px]">
-                            <FormLabel>所属阶段</FormLabel>
-                            <div className="flex-1" />
-                            <FormMessage className="text-[14px]" />
-                        </div>
-                    </FormItem>
-                )}
-            /> */}
 
+            <span className="text-lg font-bold">分数设置</span>
             <div className="flex gap-6">
                 <div className="flex flex-col gap-8 w-[35%]">
                     {/* 题目总分 */}
@@ -283,6 +281,22 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
                     />
                 </div>
             </div>
+
+            <FormField
+                control={form.control}
+                name={`enable_blood_reward`}
+                render={({ field }) => (
+                    <FormItem className="flex flex-row items-center space-y-0 justify-between rounded-xl border border-border/50 p-4">
+                        <div className="space-y-0.5">
+                            <FormLabel>三血加分</FormLabel>
+                            <FormDescription>是否开启三血加分</FormDescription>
+                        </div>
+                        <FormControl>
+                            <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        </FormControl>
+                    </FormItem>
+                )}
+            />
 
             {/* Hints */}
             <div className="flex items-center w-full gap-2">

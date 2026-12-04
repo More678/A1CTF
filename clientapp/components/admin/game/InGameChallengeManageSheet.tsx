@@ -8,7 +8,7 @@ import {
     SheetTrigger,
 } from "components/ui/sheet"
 import { MacScrollbar } from "mac-scrollbar"
-import { ReactNode, useEffect, useState } from "react"
+import { ReactNode, useEffect, useMemo, useState } from "react"
 import { JudgeConfigForm } from "./JudgeConfigForm"
 import { useTheme } from "next-themes"
 import { useForm } from "react-hook-form"
@@ -17,7 +17,7 @@ import { GameChallengeSchema } from "./EditGameSchema"
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { AdminDetailGameChallenge } from "utils/A1API"
+import { AdminChallengeConfig, AdminDetailGameChallenge } from "utils/A1API"
 import { api } from "utils/ApiHelper"
 import { Save } from "lucide-react"
 import { toast } from 'react-toastify/unstyled';
@@ -28,6 +28,14 @@ import { GameEventModule } from "./GameEventModule"
 import ChallengeTools from "./ChallengeTools"
 import { InlineChallengeEditFormWrapper } from "./InlineChallengeEditForm"
 import { useTranslation } from "react-i18next"
+import { mutate as mutateSWR } from "swr"
+import {
+    libraryFlagFormSchema,
+    mergeLibraryFlagConfig,
+    refinePoolForm,
+    toAttachmentFormValues,
+    usePoolAwareChallengeUpdate,
+} from "components/admin/AttachmentPoolEditor"
 
 export default function InGameChallengeManageSheet(
     {
@@ -45,43 +53,76 @@ export default function InGameChallengeManageSheet(
     useTranslation("game_edit")
 
     const { t } = useTranslation("challenge_manage")
+    const { t: tEdit } = useTranslation("challenge_edit")
     const { theme } = useTheme()
     const [isOpen, setIsOpen] = useState(false)
     const [isDataLoaded, setIsDataLoaded] = useState(false)
     const [curChoicedModule, setCurChoicedModule] = useState("challenge_settings")
     const [challengeDetail, setChallengeDetail] = useState<AdminDetailGameChallenge | undefined>(undefined)
+    // 题库题目：Flag 类型和附件池属于题库题目，在「基本设置」页修改后写回题库
+    const [libraryChallenge, setLibraryChallenge] = useState<AdminChallengeConfig | undefined>(undefined)
+    const { update: updateLibraryChallenge, dialog: poolConfirmDialog } = usePoolAwareChallengeUpdate()
 
-    const form = useForm<z.infer<typeof GameChallengeSchema>>({
-        resolver: zodResolver(GameChallengeSchema),
+    const schema = useMemo(() => GameChallengeSchema
+        .extend(libraryFlagFormSchema(tEdit))
+        .superRefine((values, ctx) => refinePoolForm(values, ctx, tEdit)), [tEdit])
+    type FormValues = z.infer<typeof schema>
+
+    const form = useForm<FormValues>({
+        resolver: zodResolver(schema),
         defaultValues: {}
     })
 
     useEffect(() => {
-        if (challengeDetail) {
-            form.reset(challengeDetail as any)
+        if (challengeDetail && libraryChallenge) {
+            form.reset({
+                ...challengeDetail,
+                flag_type: libraryChallenge.flag_type,
+                attachments: toAttachmentFormValues(libraryChallenge.attachments),
+            } as any)
             setIsDataLoaded(true)
         }
     }, [challengeDetail])
 
     // 每次打开都重新拉取，面板外的操作（上下线等）或其他管理员的修改不会被旧数据覆盖
-    const loadChallengeDetail = () => api.admin.getGameChallenge(gameID, challengeID).then((res) => {
-        setChallengeDetail(res.data.data)
+    const loadChallengeDetail = () => Promise.all([
+        api.admin.getGameChallenge(gameID, challengeID),
+        api.admin.getChallengeInfo(challengeID),
+    ]).then(([gameRes, libraryRes]) => {
+        setLibraryChallenge(libraryRes.data.data)
+        // 「题目设置」页用同一份缓存，写回题库后切过去能看到最新的 Flag 类型和附件池
+        mutateSWR(`/api/admin/challenge/${challengeID}`, libraryRes.data.data, false)
+        setChallengeDetail(gameRes.data.data)
     })
 
     useEffect(() => {
         if (isOpen) loadChallengeDetail()
     }, [isOpen])
 
-    const handleSubmit = (values: z.infer<typeof GameChallengeSchema>) => {
+    const handleSubmit = (values: FormValues) => {
         // 只提交改动过的字段，并带上读取时的 updated_at，后端据此拒绝覆盖别人的修改
         const dirty = form.formState.dirtyFields as Record<string, unknown>
-        const payload: Record<string, unknown> = { updated_at: challengeDetail?.updated_at }
-        for (const key of Object.keys(dirty)) {
-            payload[key] = (values as Record<string, unknown>)[key]
+        const libraryDirty = "flag_type" in dirty || "attachments" in dirty
+
+        const saveGameChallenge = () => {
+            const payload: Record<string, unknown> = { updated_at: challengeDetail?.updated_at }
+            for (const key of Object.keys(dirty)) {
+                if (key === "flag_type" || key === "attachments") continue
+                payload[key] = (values as Record<string, unknown>)[key]
+            }
+            api.admin.updateGameChallenge(gameID, challengeID, payload as AdminDetailGameChallenge).then(() => {
+                toast.success(t("update_success"))
+                loadChallengeDetail()
+            })
         }
-        api.admin.updateGameChallenge(gameID, challengeID, payload as AdminDetailGameChallenge).then(() => {
-            toast.success(t("update_success"))
-            loadChallengeDetail()
+
+        if (!libraryDirty) {
+            saveGameChallenge()
+            return
+        }
+        // 先写回题库（比赛内的评测配置按题库的 Flag 类型校验），以最新的题库数据为准合并
+        api.admin.getChallengeInfo(challengeID).then((res) => {
+            updateLibraryChallenge(challengeID, mergeLibraryFlagConfig(res.data.data, values), saveGameChallenge)
         })
     }
 
@@ -91,6 +132,7 @@ export default function InGameChallengeManageSheet(
             open={isOpen}
             onOpenChange={setIsOpen}
         >
+            {poolConfirmDialog}
             <SheetTrigger asChild>
                 {children}
             </SheetTrigger>

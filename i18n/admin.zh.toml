@@ -635,6 +635,14 @@ other = "导入的文件过大或数量过多"
 description = "无法解析压缩包（仅支持zip，manifest.json需为{\"文件名\": \"flag\"}，且文件名不能重复）"
 other = "无法解析压缩包（仅支持zip，manifest.json需为{\"文件名\": \"flag\"}，且文件名不能重复）"
 
+[AttachmentPoolManifestMissing]
+description = "压缩包根目录缺少manifest.json，无法确定每个文件的Flag"
+other = "压缩包根目录缺少manifest.json，无法确定每个文件的Flag"
+
+[AttachmentPoolNoMatchedEntries]
+description = "压缩包里没有可导入的条目：只有manifest.json中有记录、且压缩包里有同名文件的条目才会导入"
+other = "压缩包里没有可导入的条目：只有manifest.json中有记录、且压缩包里有同名文件的条目才会导入"
+
 [JudgeScriptRequired]
 description = "脚本匹配模式必须填写评测脚本"
 other = "脚本匹配模式必须填写评测脚本"
@@ -674,3 +682,11 @@ other = "导入包格式不正确或文件缺失"
 [ImportFailed]
 description = "导入失败"
 other = "导入失败"
+
+[ChallengeSlugInvalid]
+description = "题目标识只能包含小写字母、数字和连字符，不能以连字符开头或结尾，最长64个字符"
+other = "题目标识只能包含小写字母、数字和连字符，不能以连字符开头或结尾，最长64个字符"
+
+[ChallengeSlugExists]
+description = "题目标识已被其他题目使用"
+other = "题目标识已被其他题目使用"

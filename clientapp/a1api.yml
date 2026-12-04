@@ -589,11 +589,41 @@ paths:
           description: Save and reassign unsolved teams when assigned attachment pool entries were removed or modified
           schema:
             type: boolean
+  /api/admin/challenge/pool/export:
+    post:
+      tags: [admin]
+      operationId: exportAttachmentPool
+      summary: Download attachment pool entries as a zip (original file names + manifest.json)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                entries:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AttachmentPoolEntry'
+              required:
+                - entries
+      responses:
+        '200':
+          description: Zip archive, same format as the import archive
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid entries
+        '404':
+          description: File not found
   /api/admin/challenge/pool/import:
     post:
       tags: [admin]
       operationId: importAttachmentPool
-      summary: Import attachment pool files (zip archive with optional manifest.json, or raw files)
+      summary: Import attachment pool files (zip archive with manifest.json, or raw files)
       requestBody:
         content:
           multipart/form-data:
@@ -622,6 +652,11 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/AttachmentPoolImportEntry'
+                  skipped:
+                    type: array
+                    description: Names skipped because the file or its manifest.json record is missing
+                    items:
+                      type: string
                 required:
                   - code
                   - data
@@ -1093,13 +1128,30 @@ paths:
                     type: integer
                   data:
                     type: object
-                    required: [type, challenge_count]
+                    required: [type, challenge_count, created, skipped, renamed]
                     properties:
                       type:
                         type: string
                         enum: [game, challenges]
                       challenge_count:
                         type: integer
+                      created:
+                        type: integer
+                        description: 新建到题库的题目数
+                      skipped:
+                        type: integer
+                        description: 与题库内容相同、直接复用的题目数
+                      renamed:
+                        type: array
+                        description: 标识已被内容不同的题目占用、加后缀新建的题目
+                        items:
+                          type: object
+                          required: [from, to]
+                          properties:
+                            from:
+                              type: string
+                            to:
+                              type: string
                       game_id:
                         type: integer
                         format: int64
@@ -4603,6 +4655,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Attachment'
+        slug:
+          type: string
+          description: 题库内唯一的标识，用作导出包里的目录名；新建时留空则按名称生成
         category:
           $ref: '#/components/schemas/ChallengeCategory'
         challenge_id:

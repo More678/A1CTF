@@ -73,7 +73,7 @@
         },
         "practice": {
             "label": "练习模式",
-            "description": "是否开启练习模式"
+            "description": "开启后，比赛结束或题目所属时段结束后仍可继续答题，期间的解题不计分"
         },
         "wp": {
             "label": "WriteUp",

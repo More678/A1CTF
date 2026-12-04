@@ -32,14 +32,17 @@ import { Binary, Bot, Bug, FileSearch, GlobeLock, HardDrive, MessageSquareLock, 
 import { MacScrollbar } from "mac-scrollbar";
 import { AdminChallengeConfig } from "utils/A1API";
 import { api } from "utils/ApiHelper";
+import { envToString, stringToEnv } from "utils/containerEnv";
 import { toast } from 'react-toastify/unstyled';
 import { useNavigate } from "react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { UploadFileDialog } from "components/dialogs/UploadFileDialog";
 import { Switch } from "components/ui/switch";
 import { useTheme } from "next-themes";
 import LazyThemedEditor from "components/modules/LazyThemedEditor";
 import { PoolFlagSection, refinePoolForm, useFlagTypeSwitch, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
+import { DisabledHint } from 'components/admin/DisabledHint';
+import { generateSlug, SLUG_MAX_LENGTH, SLUG_PATTERN } from "utils/slug";
 import { useTranslation, Trans } from "react-i18next";
 
 interface ContainerFormProps {
@@ -547,6 +550,8 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
     const [baseUpdatedAt] = useState(challenge_info.updated_at);
 
     const { t } = useTranslation("challenge_edit")
+    // 新建题目时标识跟随名称自动生成，手动改过后不再覆盖
+    const slugTouched = useRef(false);
 
     const categories: { [key: string]: any } = {
         "MISC": <Radar size={21} />,
@@ -566,6 +571,8 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
 
     const formSchema = z.object({
         name: z.string().min(2, { message: t("form.name.error") }),
+        slug: z.string().max(SLUG_MAX_LENGTH, { message: t("form.slug.error") })
+            .refine((v) => v === "" || SLUG_PATTERN.test(v), { message: t("form.slug.error") }),
         description: z.string(),
         create_time: z.date().optional(),
         challenge_id: z.number().optional(),
@@ -622,25 +629,6 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
         )
     }).superRefine((values, ctx) => refinePoolForm(values, ctx, t));
 
-    const env_to_string = (data: { name: string, value: string }[]) => {
-
-        let env = ""
-        data.forEach((item) => {
-            env += `${item.name}=${item.value},`
-        })
-        return env.substring(0, env.length - 1)
-    }
-
-    const string_to_env = (data: string): { name: string, value: string }[] => {
-        const env: { name: string, value: string }[] = []
-
-        data.split(",").forEach((item) => {
-            const [name, value] = item.split("=")
-            env.push({ name, value })
-        })
-
-        return env
-    }
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
@@ -657,11 +645,12 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                 flag_template: challenge_info.judge_config.flag_template
             },
             flag_type: challenge_info.flag_type,
+            slug: challenge_info.slug ?? "",
             container_config: challenge_info.container_config.map((e) => ({
                 name: e.name,
                 image: e.image,
                 command: e.command ?? [],
-                env: e.env ? env_to_string(e.env) : "",
+                env: e.env ? envToString(e.env) : "",
                 expose_ports: e.expose_ports.map((e2) => (
                     {
                         name: e2.name,
@@ -724,7 +713,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                 name: e.name,
                 image: e.image,
                 command: e.command ? e.command : [],
-                env: (e.env && e.env != "") ? string_to_env(e.env || "") : [],
+                env: (e.env && e.env != "") ? stringToEnv(e.env || "") : [],
                 expose_ports: e.expose_ports,
                 cpu_limit: e.cpu_limit,
                 memory_limit: e.memory_limit,
@@ -735,6 +724,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
             description: values.description,
             judge_config: values.judge_config,
             name: values.name,
+            slug: values.slug,
             flag_type: values.flag_type,
             updated_at: isCreate ? undefined : baseUpdatedAt,
         };
@@ -763,7 +753,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                     skin={theme == "light" ? "light" : "dark"}
                 >
                     <div className="w-[90%] flex gap-10 pt-20">
-                    <SectionNav form={form} />
+                    {!isCreate && <SectionNav form={form} />}
                     <form onSubmit={form.handleSubmit(onSubmit)} className="flex-1 min-w-0 space-y-8 flex flex-col">
                         <div className="flex ml-auto">
                             <Button type="button" variant={"default"} onClick={() => {
@@ -788,7 +778,12 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                                 <FormMessage className="text-[14px]" />
                                             </div>
                                             <FormControl>
-                                                <Input {...field} />
+                                                <Input {...field} onChange={(e) => {
+                                                    field.onChange(e);
+                                                    if (isCreate && !slugTouched.current) {
+                                                        form.setValue("slug", generateSlug(e.target.value), { shouldValidate: true });
+                                                    }
+                                                }} />
                                             </FormControl>
                                             <FormDescription>
                                                 {t("form.name.description")}
@@ -872,6 +867,32 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                 />
                             </div>
                         </div>
+                        <div className="flex gap-10 items-center">
+                            <div className="w-1/3">
+                                <FormField
+                                    control={form.control}
+                                    name="slug"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <div className="flex items-center h-[20px]">
+                                                <FormLabel>{t("form.slug.label")}</FormLabel>
+                                                <div className="flex-1" />
+                                                <FormMessage className="text-[14px]" />
+                                            </div>
+                                            <FormControl>
+                                                <Input {...field} placeholder={isCreate ? t("form.slug.placeholder") : undefined} onChange={(e) => {
+                                                    slugTouched.current = true;
+                                                    field.onChange(e);
+                                                }} />
+                                            </FormControl>
+                                            <FormDescription>
+                                                {t("form.slug.description")}
+                                            </FormDescription>
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
+                        </div>
                         <FormField
                             control={form.control}
                             name="description"
@@ -909,33 +930,33 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                                 <div className="flex-1" />
                                                 <FormMessage className="text-[14px]" />
                                             </div>
-                                            <Select onValueChange={(e) => switchFlagType(e, field.onChange)} value={field.value} disabled={!!scriptFlag.flagType}>
-                                                <FormControl>
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder={t("form.flag.placeholder")} />
-                                                    </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent className="w-full flex">
-                                                    <SelectItem key="FlagTypeDynamic" value="FlagTypeDynamic">
-                                                        <div className="w-full flex gap-2 items-center h-[30px]">
-                                                            <span className="text-[14px] font-bold">{t("form.flag.dynamic")}</span>
-                                                        </div>
-                                                    </SelectItem>
-                                                    <SelectItem key="FlagTypeStatic" value="FlagTypeStatic">
-                                                        <div className="w-full flex gap-2 items-center h-[30px]">
-                                                            <span className="text-[14px] font-bold">{t("form.flag.static")}</span>
-                                                        </div>
-                                                    </SelectItem>
-                                                    <SelectItem key="FlagTypeAttachmentPool" value="FlagTypeAttachmentPool">
-                                                        <div className="w-full flex gap-2 items-center h-[30px]">
-                                                            <span className="text-[14px] font-bold">{t("form.flag.pool")}</span>
-                                                        </div>
-                                                    </SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                            <FormDescription>
-                                                {scriptFlag.flagType ? tScript('form_lock.flag_type') : t("form.flag.description")}
-                                            </FormDescription>
+                                            <DisabledHint tone={scriptFlag.flagType ? 'warning' : undefined} hint={tScript('form_lock.flag_type')}>
+                                                <Select onValueChange={(e) => switchFlagType(e, field.onChange)} value={field.value} disabled={!!scriptFlag.flagType}>
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder={t("form.flag.placeholder")} />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent className="w-full flex">
+                                                        <SelectItem key="FlagTypeDynamic" value="FlagTypeDynamic">
+                                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                                <span className="text-[14px] font-bold">{t("form.flag.dynamic")}</span>
+                                                            </div>
+                                                        </SelectItem>
+                                                        <SelectItem key="FlagTypeStatic" value="FlagTypeStatic">
+                                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                                <span className="text-[14px] font-bold">{t("form.flag.static")}</span>
+                                                            </div>
+                                                        </SelectItem>
+                                                        <SelectItem key="FlagTypeAttachmentPool" value="FlagTypeAttachmentPool">
+                                                            <div className="w-full flex gap-2 items-center h-[30px]">
+                                                                <span className="text-[14px] font-bold">{t("form.flag.pool")}</span>
+                                                            </div>
+                                                        </SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            </DisabledHint>
+                                            <FormDescription>{t("form.flag.description")}</FormDescription>
                                         </FormItem>
                                     )}
                                 />

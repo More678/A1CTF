@@ -47,6 +47,8 @@
     "writeups_empty": "暂无队伍提交 WriteUp。",
     "writeups_submitted_at": "提交时间：{{time}}",
     "writeups_view": "新窗口打开",
+    "writeups_download": "下载",
+    "writeups_preview_unsupported": "只支持预览PDF，其他格式请下载后查看",
     "writeups_preview_placeholder": "请选择左侧的WriteUp进行预览。",
     "copy": "复制比赛",
     "copy_title": "复制比赛",

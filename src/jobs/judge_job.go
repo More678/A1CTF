@@ -98,10 +98,22 @@ func processQueueingJudge(judge *models.Judge) error {
 		return nil
 	}
 
+	// 练习模式下阶段结束后的提交：只告诉选手答对了，不写解题记录，不影响排行榜、解出人数和一二三血
+	if isPracticeJudge(judge) {
+		judge.JudgeStatus = models.JudgeAC
+		return nil
+	}
+
 	if part != "" {
 		return acceptPartJudge(judge, part)
 	}
 	return acceptJudge(judge)
+}
+
+// isPracticeJudge 比赛进行中、题目所属阶段已经结束时的提交（只有开启练习模式才能提交）。
+// 比赛结束后的提交照常写入解题记录，它们不在比赛时间内，本来就不计分
+func isPracticeJudge(judge *models.Judge) bool {
+	return judge.JudgeTime.Before(judge.Game.EndTime) && judge.Game.StageEnded(judge.GameChallenge.BelongStage, judge.JudgeTime)
 }
 
 // acceptJudge 处理判对之后的流程：写入 Solve、计算排名、一二三血公告

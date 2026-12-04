@@ -7,7 +7,7 @@
         "image": "Image Address",
         "env": {
             "label": "Environment Variables",
-            "description": "In key-value pairs, separated by commas, e.g. KEY=VALUE,KEY2=VALUE2. Supports <a>template variables</a>"
+            "description": "In key-value pairs, separated by commas, e.g. KEY=VALUE,KEY2=VALUE2. Values support template variables: [team_hash], [team_name], [game_id], [uuid], [random_string_N]. They are replaced with the team's values when the container starts; [uuid] and [random_string_N] are regenerated on every start. Use $(A1CTF_FLAG) to reference the team flag and $(A1CTF_FLAG_PARTID) (part ID in upper case) for part flags"
         },
         "privileged": {
             "label": "Privileged Container",
@@ -92,7 +92,7 @@
         "add": "Add Attachment",
         "empty": "You haven't added any attachments yet",
         "pool": {
-            "description": "Each entry is a file with its flag. Every team is assigned one entry (there may be fewer entries than teams; teams sharing an entry share the flag).\nWhen importing an archive, a root manifest.json ({\"file name\": \"flag\"}) sets the flags; otherwise the file name without extension is used. Players always download the file under the attachment name above.",
+            "description": "Each entry is a file with its flag. Every team is assigned one entry (there may be fewer entries than teams; teams sharing an entry share the flag).\nAn imported archive must contain manifest.json ({\"file name\": \"flag\"}); only names that have both a manifest.json record and a file in the archive are imported, the rest are skipped. When importing files, the file name without extension is used as the flag. Players always download the file under the attachment name above.",
             "import_archive": "Import Archive",
             "import_files": "Import Files",
             "remove_selected": "Delete selected ({{count}})",
@@ -100,7 +100,14 @@
             "remove_title": "Delete entries",
             "remove_selected_confirm": "Delete the {{count}} selected entries? Takes effect after the challenge is saved.",
             "remove_all_confirm": "Delete all {{count}} entries? Takes effect after the challenge is saved.",
+            "file": "File",
+            "download": "Download",
+            "download_selected": "Download selected ({{count}})",
+            "download_all": "Download all",
+            "download_failed": "Download failed",
+            "no_file_name": "Original file name not recorded; re-import to show it",
             "add_entry": "Add Entry",
+            "import_skipped": "Skipped {{count}} entries without a file or a manifest.json record",
             "import_success": "Imported {{count}} entries, remember to save the challenge",
             "count": "{{count}} entries",
             "file_id": "File ID",
@@ -137,6 +144,12 @@
             "description": "Please enter the challenge name",
             "error": "Challenge name must be at least 2 characters long"
         },
+        "slug": {
+            "label": "Slug",
+            "placeholder": "Generated from the name",
+            "description": "Unique in the library and used as the directory name in exported packs. Lowercase letters, digits and hyphens only. After changing it, packs exported earlier are imported as new challenges",
+            "error": "Lowercase letters, digits and hyphens only, no leading or trailing hyphen, at most 64 characters"
+        },
         "category": {
             "label": "Challenge Category",
             "description": "Select a challenge category",
@@ -167,8 +180,7 @@
             "description": "Please make sure to choose the correct flag type. In dynamic flag mode, the platform will use Leet to generate different but similar flags for each team. Avoid using overly short flags.",
             "info": "<span>Flags support template variables</span><span>[team_hash] will be replaced with the team's unique identifier</span><span>[team_name] will be replaced with the team name</span><span>[game_id] will be replaced with the competition ID</span><span>[uuid] will be replaced with a random UUID</span><span>[random_string_??] will be replaced with a random string, where ?? indicates the length</span><span>If you choose Dynamic Flag in the challenge settings, Leet anti-cheat will be enabled</span><span>Template variable parts will not be replaced by Leet</span>",
             "pool": "Dynamic Flag (Attachment Pool)",
-            "in_game_type": "Flag Type",
-            "in_game_type_description": "The flag type belongs to the library challenge. Change it in the challenge library."
+            "in_game_type_description": "The flag type and attachment pool belong to the library challenge. Saving updates the library, affecting every game that uses this challenge."
         }
     },
     "success": {

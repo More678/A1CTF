@@ -45,10 +45,13 @@ export const WriteupManager: React.FC<WriteupManagerProps> = ({ gameID }) => {
         if (!selected) return null
         const submittedAt = dayjs(selected.submitted_at).format("YYYY-MM-DD HH:mm")
         const sizeInMb = (selected.file_size / (1024 * 1024)).toFixed(2)
+        // 只有PDF由服务端按inline返回，其他格式按附件返回，放进iframe会直接触发下载
+        const previewable = selected.file_type === "application/pdf"
         return {
             ...selected,
             submittedAt,
-            sizeInMb
+            sizeInMb,
+            previewable
         }
     }, [selected])
 
@@ -134,16 +137,23 @@ export const WriteupManager: React.FC<WriteupManagerProps> = ({ gameID }) => {
                                         size="sm"
                                         onClick={() => window.open(selectedInfo.url, "_blank")}
                                     >
-                                        <ExternalLink className="mr-2 h-4 w-4" />
-                                        {t("writeups_view")}
+                                        {selectedInfo.previewable ? <ExternalLink className="mr-2 h-4 w-4" /> : <Download className="mr-2 h-4 w-4" />}
+                                        {selectedInfo.previewable ? t("writeups_view") : t("writeups_download")}
                                     </Button>
                                 </div>
                                 <div className="mt-4 flex-1 rounded-xl border border-border/40 bg-background">
-                                    <iframe
-                                        src={selectedInfo.url}
-                                        className="h-full min-h-[80vh] w-full rounded-xl"
-                                        title={selectedInfo.display_name}
-                                    />
+                                    {selectedInfo.previewable ? (
+                                        <iframe
+                                            src={selectedInfo.url}
+                                            className="h-full min-h-[80vh] w-full rounded-xl"
+                                            title={selectedInfo.display_name}
+                                        />
+                                    ) : (
+                                        <div className="flex h-full min-h-[80vh] w-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                                            <FileText className="h-10 w-10" />
+                                            <p>{t("writeups_preview_unsupported")}</p>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         ) : (

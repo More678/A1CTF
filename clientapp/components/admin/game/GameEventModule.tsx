@@ -153,8 +153,9 @@ export function GameEventModule(
 
     const { theme } = useTheme()
 
-    const loadSubmissions = async (page: number) => {
-        setLoading(true)
+    // silent：自动更新时在后台拉取，不显示加载状态，数据没有变化时不更新列表，避免整页闪动
+    const loadSubmissions = async (page: number, silent = false) => {
+        if (!silent) setLoading(true)
 
         api.admin.adminListGameSubmits(gameId, {
             game_id: gameId,
@@ -170,14 +171,14 @@ export function GameEventModule(
         }).then((res) => {
             const list = res.data.data || []
             setTotal(res.data.total || 0)
-            setSubmissions(list)
+            setSubmissions(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list)
         }).finally(() => {
-            setLoading(false)
+            if (!silent) setLoading(false)
         })
     }
 
-    const loadCheats = async () => {
-        setCheatsLoading(true)
+    const loadCheats = async (silent = false) => {
+        if (!silent) setCheatsLoading(true)
         api.admin.adminListGameCheats(gameId, {
             game_id: gameId,
             size: pageSize,
@@ -190,10 +191,11 @@ export function GameEventModule(
             start_time: cheatsStartTime,
             end_time: cheatsEndTime,
         }).then((res) => {
-            setCheats(res.data.data)
+            const list = res.data.data
+            setCheats(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list)
             setCheatsTotal(res.data.total)
         }).finally(() => {
-            setCheatsLoading(false)
+            if (!silent) setCheatsLoading(false)
         })
     }
 
@@ -273,19 +275,20 @@ export function GameEventModule(
         }
     }, [currentPage, challengeNames, teamNames, judgeStatuses, startTime, endTime, teamIds, challengeIds, isInitialized])
 
-    // 自动更新逻辑
+    // 自动更新逻辑：只静默刷新当前标签页的列表，页面不在前台时不刷新
     useEffect(() => {
         let updateInter: NodeJS.Timeout | undefined = undefined
         if (recordAutoUpdate && isInitialized) {
             updateInter = setInterval(() => {
-                loadSubmissions(currentPage)
-                loadCheats()
-            }, 4000)
+                if (document.hidden) return
+                if (curChoicedType === "submissions") loadSubmissions(currentPage, true)
+                else loadCheats(true)
+            }, 5000)
         }
         return () => {
             if (updateInter) clearInterval(updateInter)
         }
-    }, [recordAutoUpdate, isInitialized, currentPage, challengeNames, teamNames, judgeStatuses, startTime, endTime, teamIds, challengeIds, cheatsCurrentPage, cheatsChallengeNames, cheatsTeamNames, cheatsChallengeIds, cheatsTeamIds, cheatTypes, cheatsStartTime, cheatsEndTime])
+    }, [recordAutoUpdate, isInitialized, curChoicedType, currentPage, challengeNames, teamNames, judgeStatuses, startTime, endTime, teamIds, challengeIds, cheatsCurrentPage, cheatsChallengeNames, cheatsTeamNames, cheatsChallengeIds, cheatsTeamIds, cheatTypes, cheatsStartTime, cheatsEndTime])
 
     return (
         <div className="flex flex-col gap-4">

@@ -251,8 +251,8 @@ func ChallengeStatusCheckMiddleWare(accessableAfterStageEnded bool) gin.HandlerF
 
 		now := time.Now().UTC()
 
-		// 练习模式：比赛结束后所有阶段都已过期，此时阶段结束不再限制题目
-		inPracticeMode := game.PracticeMode && game.EndTime.Before(now)
+		// 练习模式：阶段结束后（比赛还没结束时也一样）该阶段的题目仍可作答，只是不再计分，见 jobs.isPracticeJudge
+		inPracticeMode := game.PracticeMode
 
 		// 先用题目自身的 Visible 作为基础开关
 		baseVisible := gameChallenge.Visible

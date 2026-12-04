@@ -47,6 +47,8 @@
   "writeups_empty": "No writeups submitted yet.",
   "writeups_submitted_at": "Submitted at {{time}}",
   "writeups_view": "Open in new tab",
+  "writeups_download": "Download",
+  "writeups_preview_unsupported": "Only PDF files can be previewed. Download this file to view it.",
   "writeups_preview_placeholder": "Select a writeup to preview.",
   "copy": "Copy game",
   "copy_title": "Copy game",

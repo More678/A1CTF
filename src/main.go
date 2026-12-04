@@ -356,6 +356,7 @@ func main() {
 
 			// 动态Flag（附件池）
 			challengeGroup.POST("/pool/import", controllers.AdminImportAttachmentPool)
+			challengeGroup.POST("/pool/export", controllers.AdminExportAttachmentPool)
 			challengeGroup.POST("/:challenge_id/pool/reassign", controllers.AdminReassignAttachmentPool)
 			challengeGroup.GET("/:challenge_id/pool/assignments", controllers.AdminGetAttachmentPoolAssignments)
 
@@ -576,7 +577,10 @@ func main() {
 	// r.Static("/images", "./clientapp/build/client/images")
 	// r.Static("/locales", "./clientapp/build/client/locales")
 	r.GET("/images/*filepath", getPreCompressedFilePath("./clientapp/build/client/images"))
-	r.GET("/locales/*filepath", getPreCompressedFilePath("./clientapp/build/client/locales"))
+	// 语言文件地址不带哈希，要求浏览器每次向服务器确认（未修改时返回 304），升级后不会继续用旧翻译
+	r.GET("/locales/*filepath", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-cache")
+	}, getPreCompressedFilePath("./clientapp/build/client/locales"))
 
 	r.NoRoute(func(c *gin.Context) {
 		if clientconfig.ClientConfig.GameActivityMode != "" {

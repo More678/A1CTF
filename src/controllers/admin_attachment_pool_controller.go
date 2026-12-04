@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -205,14 +206,41 @@ func AdminGetAttachmentPoolAssignments(c *gin.Context) {
 
 type poolImportFile struct {
 	name string // 原始文件名（不含目录）
+	flag string
 	data []byte
 }
 
+// matchPoolManifest 只保留 manifest 中有记录且压缩包里有同名文件的组合；
+// 没有 manifest 记录的文件、flag 为空的记录、找不到文件的记录都会跳过，返回跳过的名字。
+func matchPoolManifest(files []poolImportFile, manifest map[string]string) ([]poolImportFile, []string) {
+	matched := make([]poolImportFile, 0, len(files))
+	skipped := make([]string, 0)
+	present := map[string]struct{}{}
+	for _, f := range files {
+		present[f.name] = struct{}{}
+		flag := strings.TrimSpace(manifest[f.name])
+		if flag == "" {
+			skipped = append(skipped, f.name)
+			continue
+		}
+		f.flag = flag
+		matched = append(matched, f)
+	}
+	for name := range manifest {
+		if _, ok := present[name]; !ok {
+			skipped = append(skipped, name)
+		}
+	}
+	sort.Strings(skipped)
+	return matched, skipped
+}
+
 // AdminImportAttachmentPool 导入附件池文件。
-//   - 字段 archive：一个 zip，解压后每个文件是一个条目；zip 根目录的 manifest.json（{"文件名": "flag"}）可指定 flag
-//   - 字段 files：多个原始文件，每个文件是一个条目
+//   - 字段 archive：一个 zip，必须带 manifest.json（{"文件名": "flag"}）。只有 manifest 记录和同名文件都存在的组合才会成为条目，
+//     缺任意一边的都跳过，跳过的名字通过 skipped 返回
+//   - 字段 files：多个原始文件，每个文件是一个条目，flag 取文件名去掉扩展名
 //
-// 没有 manifest 指定时，flag 取文件名去掉扩展名。文件以中性文件名保存，避免下载响应头泄露 flag。
+// 文件以中性文件名保存，避免下载响应头泄露 flag。
 // 仅保存文件并返回条目，题目配置由管理员在表单中确认后保存。
 func AdminImportAttachmentPool(c *gin.Context) {
 	user := c.MustGet("user").(models.User)
@@ -227,7 +255,7 @@ func AdminImportAttachmentPool(c *gin.Context) {
 	}
 
 	files := make([]poolImportFile, 0)
-	manifest := map[string]string{}
+	skipped := make([]string, 0)
 	totalSize := int64(0)
 
 	for _, fh := range form.File["archive"] {
@@ -243,13 +271,19 @@ func AdminImportAttachmentPool(c *gin.Context) {
 			})
 			return
 		}
-		for k, v := range archiveManifest {
-			manifest[k] = v
+		if archiveManifest == nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"code":    400,
+				"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "AttachmentPoolManifestMissing"}),
+			})
+			return
 		}
-		for _, f := range archiveFiles {
+		matched, archiveSkipped := matchPoolManifest(archiveFiles, archiveManifest)
+		skipped = append(skipped, archiveSkipped...)
+		for _, f := range matched {
 			totalSize += int64(len(f.data))
 		}
-		files = append(files, archiveFiles...)
+		files = append(files, matched...)
 	}
 
 	for _, fh := range form.File["files"] {
@@ -269,13 +303,18 @@ func AdminImportAttachmentPool(c *gin.Context) {
 			return
 		}
 		totalSize += int64(len(data))
-		files = append(files, poolImportFile{name: filepath.Base(fh.Filename), data: data})
+		name := filepath.Base(fh.Filename)
+		files = append(files, poolImportFile{name: name, flag: strings.TrimSuffix(name, filepath.Ext(name)), data: data})
 	}
 
 	if len(files) == 0 {
+		messageID := "NoFileUploaded"
+		if len(form.File["archive"]) > 0 {
+			messageID = "AttachmentPoolNoMatchedEntries"
+		}
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    400,
-			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "NoFileUploaded"}),
+			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: messageID}),
 		})
 		return
 	}
@@ -305,11 +344,7 @@ func AdminImportAttachmentPool(c *gin.Context) {
 	}
 
 	for _, f := range files {
-		flag, ok := manifest[f.name]
-		if !ok {
-			flag = strings.TrimSuffix(f.name, filepath.Ext(f.name))
-		}
-		flag = strings.TrimSpace(flag)
+		flag := strings.TrimSpace(f.flag)
 		if flag == "" {
 			cleanup()
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -355,12 +390,131 @@ func AdminImportAttachmentPool(c *gin.Context) {
 	tasks.LogAdminOperation(c, models.ActionUpload, models.ResourceTypeFile, nil, map[string]interface{}{
 		"operation":  "import_attachment_pool",
 		"file_count": len(entries),
+		"skipped":    skipped,
 	})
 
 	c.JSON(http.StatusOK, gin.H{
-		"code": 200,
-		"data": entries,
+		"code":    200,
+		"data":    entries,
+		"skipped": skipped,
 	})
+}
+
+// AdminExportAttachmentPoolPayload 要打包下载的条目，直接取表单里的条目（可能还没保存）
+type AdminExportAttachmentPoolPayload struct {
+	Entries []models.AttachmentPoolEntry `json:"entries" binding:"required,min=1"`
+}
+
+// poolExportNames 按条目决定 zip 里的文件名：优先用原始文件名，没有记录时用 "序号_file_id扩展名"；
+// 重名时加序号前缀，保证每个条目一个文件，manifest 才能一一对应。
+func poolExportNames(entries []models.AttachmentPoolEntry, storedNames map[string]string) []string {
+	names := make([]string, len(entries))
+	used := map[string]struct{}{poolManifestName: {}}
+	for i, e := range entries {
+		name := path.Base(strings.ReplaceAll(strings.TrimSpace(e.FileName), "\\", "/"))
+		if name == "" || name == "." || name == "/" || strings.HasPrefix(name, ".") {
+			name = fmt.Sprintf("%d_%s%s", i+1, e.FileID, filepath.Ext(storedNames[e.FileID]))
+		}
+		if _, dup := used[name]; dup {
+			name = fmt.Sprintf("%d_%s", i+1, name)
+		}
+		used[name] = struct{}{}
+		names[i] = name
+	}
+	return names
+}
+
+// AdminExportAttachmentPool 把附件池条目打包成 zip：文件用原始文件名，附带 manifest.json（{"文件名": "flag"}），
+// 格式和导入一致，下载后可以直接再导入。
+func AdminExportAttachmentPool(c *gin.Context) {
+	var payload AdminExportAttachmentPoolPayload
+	if err := c.ShouldBindJSON(&payload); err != nil || len(payload.Entries) > poolMaxFileCount {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"code":    400,
+			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "AttachmentPoolInvalidEntry"}),
+		})
+		return
+	}
+
+	ids := make([]string, 0, len(payload.Entries))
+	for _, e := range payload.Entries {
+		ids = append(ids, e.FileID)
+	}
+	var rows []models.Upload
+	if err := dbtool.DB().Where("file_id IN ?", ids).Find(&rows).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"code":    500,
+			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "SystemError"}),
+		})
+		return
+	}
+	uploads := make(map[string]models.Upload, len(rows))
+	storedNames := make(map[string]string, len(rows))
+	for _, r := range rows {
+		uploads[r.FileID] = r
+		storedNames[r.FileID] = r.FileName
+	}
+	for _, e := range payload.Entries {
+		if _, ok := uploads[e.FileID]; !ok {
+			c.JSON(http.StatusNotFound, gin.H{
+				"code":    404,
+				"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FileNotFound"}),
+			})
+			return
+		}
+	}
+
+	// 先确认文件都在上传目录里且存在，开始写 zip 之后就没法再返回错误了
+	uploadDirAbs, _ := filepath.Abs("./data/uploads")
+	paths := make([]string, len(payload.Entries))
+	for i, e := range payload.Entries {
+		abs, err := filepath.Abs(uploads[e.FileID].FilePath)
+		if err == nil && strings.HasPrefix(abs, uploadDirAbs+string(filepath.Separator)) {
+			if _, statErr := os.Stat(abs); statErr == nil {
+				paths[i] = abs
+				continue
+			}
+		}
+		c.JSON(http.StatusNotFound, gin.H{
+			"code":    404,
+			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FileNotFoundOnServer"}),
+		})
+		return
+	}
+
+	names := poolExportNames(payload.Entries, storedNames)
+	manifest := make(map[string]string, len(names))
+	for i, e := range payload.Entries {
+		manifest[names[i]] = e.Flag
+	}
+	manifestBytes, err := sonic.ConfigStd.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"code":    500,
+			"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "SystemError"}),
+		})
+		return
+	}
+
+	c.Header("Content-Type", "application/zip")
+	c.Header("Content-Disposition", `attachment; filename="attachment_pool.zip"`)
+	c.Status(http.StatusOK)
+
+	zw := zip.NewWriter(c.Writer)
+	defer zw.Close()
+	if w, err := zw.Create(poolManifestName); err == nil {
+		_, _ = w.Write(manifestBytes)
+	}
+	for i := range payload.Entries {
+		f, err := os.Open(paths[i])
+		if err != nil {
+			continue
+		}
+		if w, err := zw.Create(names[i]); err == nil {
+			_, _ = io.Copy(w, f)
+		}
+		f.Close()
+	}
 }
 
 func readMultipartFile(fh *multipart.FileHeader, limit int64) ([]byte, error) {
@@ -388,7 +542,7 @@ func readPoolArchive(fh *multipart.FileHeader) ([]poolImportFile, map[string]str
 	}
 
 	files := make([]poolImportFile, 0)
-	manifest := map[string]string{}
+	var manifest map[string]string // 压缩包里没有 manifest.json 时为 nil
 	seen := map[string]struct{}{}
 	total := int64(0)
 
@@ -427,6 +581,10 @@ func readPoolArchive(fh *multipart.FileHeader) ([]poolImportFile, map[string]str
 		}
 
 		if name == poolManifestName {
+			if manifest != nil {
+				return nil, nil, fmt.Errorf("duplicate manifest in archive")
+			}
+			manifest = map[string]string{}
 			if err := sonic.Unmarshal(data, &manifest); err != nil {
 				return nil, nil, fmt.Errorf("invalid manifest: %w", err)
 			}

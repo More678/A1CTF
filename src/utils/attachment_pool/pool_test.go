@@ -92,3 +92,47 @@ func TestEntryForFlag(t *testing.T) {
 		t.Fatalf("expected -1, got %d", i)
 	}
 }
+
+// 优先分到队伍最少的条目；队伍数不超过条目数时不会重复
+func TestPickEntryBalances(t *testing.T) {
+	pool := poolOf("a", "b", "c")
+	counts := map[string]int{}
+	seen := map[string]bool{}
+	for i := 0; i < 3; i++ {
+		f := pool[PickEntry(pool, counts, i*7)].Flag
+		if seen[f] {
+			t.Fatalf("entry %s assigned twice before the pool is used up", f)
+		}
+		seen[f] = true
+		counts[f]++
+	}
+	if got := pool[PickEntry(pool, map[string]int{"a": 2, "b": 1, "c": 2}, 0)].Flag; got != "b" {
+		t.Fatalf("got %s", got)
+	}
+	// 次数相同时从 start 开始找
+	if got := PickEntry(pool, map[string]int{}, 2); got != 2 {
+		t.Fatalf("got %d", got)
+	}
+}
+
+func TestPlanReassign(t *testing.T) {
+	pool := poolOf("a", "b")
+	teams := []ReassignTeam{
+		{FlagID: 1, Flag: "a", TeamHash: "t1"},
+		{FlagID: 2, Flag: "a", TeamHash: "t2"},
+		{FlagID: 3, Flag: "gone", TeamHash: "t3"},
+	}
+	// 已解出的队伍占了 b；4 支队伍 2 个条目，每个条目最多 2 队
+	got := PlanReassign(1, pool, []string{"b"}, teams)
+	counts := map[string]int{"b": 1}
+	for _, f := range got {
+		counts[f]++
+	}
+	if got[0] != "a" || got[1] != "a" || got[2] != "b" || counts["a"] != 2 || counts["b"] != 2 {
+		t.Fatalf("plan: %v", got)
+	}
+	// 条目不超过平均数时保持原样
+	if got := PlanReassign(1, pool, nil, []ReassignTeam{{Flag: "b"}, {Flag: "a"}}); got[0] != "b" || got[1] != "a" {
+		t.Fatalf("plan should keep entries: %v", got)
+	}
+}

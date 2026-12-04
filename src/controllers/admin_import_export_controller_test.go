@@ -1,11 +1,12 @@
 package controllers
 
 import (
-	"a1ctf/src/db/models"
-	"archive/zip"
-	"bytes"
 	"os"
+	"strings"
 	"testing"
+	"testing/fstest"
+
+	challengepack "a1ctf/src/utils/challenge_pack"
 
 	"github.com/gin-gonic/gin"
 )
@@ -34,84 +35,55 @@ func TestImportExportRoutesDoNotConflict(t *testing.T) {
 	ch.PUT("/:challenge_id", noop)
 	ch.DELETE("/:challenge_id", noop)
 	ch.POST("/pool/import", noop)
+	ch.POST("/pool/export", noop)
 	ch.POST("/:challenge_id/pool/reassign", noop)
 	ch.GET("/export", noop)
 	ch.POST("/import", noop)
 }
 
-func TestExportFileIDs(t *testing.T) {
-	poster := "/api/file/download/0b8f6a9e-3c39-4a3e-9d3c-111111111111"
-	remote := "https://example.com/poster.png"
-	g := models.Game{Poster: &poster, GameIconLight: &remote}
-	if ids := gameFileIDs(&g); len(ids) != 1 || ids[0] != "0b8f6a9e-3c39-4a3e-9d3c-111111111111" {
-		t.Fatalf("gameFileIDs = %v", ids)
-	}
-
-	hash := "file-a"
-	ch := models.Challenge{Attachments: models.AttachmentConfigs{
-		{AttachType: models.AttachmentTypeStaticFile, AttachHash: &hash},
-		{AttachType: models.AttachmentTypeRemoteFile, AttachHash: &hash},
-		{AttachType: models.AttachmentTypeAttachmentPool, Pool: []models.AttachmentPoolEntry{{FileID: "p1", Flag: "f1"}, {FileID: "p2", Flag: "f2"}}},
-	}}
-	ids := challengeFileIDs(&ch)
-	if len(ids) != 3 || ids[0] != "file-a" || ids[1] != "p1" || ids[2] != "p2" {
-		t.Fatalf("challengeFileIDs = %v", ids)
-	}
-
-	uploads := map[string]models.Upload{"0b8f6a9e-3c39-4a3e-9d3c-111111111111": {FileID: "0b8f6a9e-3c39-4a3e-9d3c-222222222222"}}
-	if got := remapDownloadURL(&poster, uploads); got == nil || *got != "/api/file/download/0b8f6a9e-3c39-4a3e-9d3c-222222222222" {
-		t.Fatalf("remapDownloadURL = %v", got)
-	}
-	if got := remapDownloadURL(&remote, uploads); got != &remote {
-		t.Fatalf("external url should be kept")
-	}
-}
-
-func buildArchive(t *testing.T, manifest string, files map[string]string) *zip.Reader {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	w, _ := zw.Create(exportManifestName)
-	w.Write([]byte(manifest))
-	for name, content := range files {
-		w, _ := zw.Create(exportFilesDir + name)
-		w.Write([]byte(content))
-	}
-	zw.Close()
-	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return zr
-}
-
-func TestImportArchive(t *testing.T) {
+// 导入时只复制包里引用到的文件，记录原文件名和内容哈希
+func TestCopyPackFiles(t *testing.T) {
 	t.Chdir(t.TempDir())
-
-	manifest := `{"format":"a1ctf-export","version":1,"type":"challenges","challenges":[],"files":{"old-1":{"file_name":"a.txt","file_type":"text/plain"}}}`
-	m, uploads, err := importArchive(buildArchive(t, manifest, map[string]string{"old-1": "hello"}), "user")
+	fsys := fstest.MapFS{
+		"challenges/misc/a/challenge.yaml":         {Data: []byte(`name: a
+category: misc
+flag_type: static
+judge:
+  type: dynamic
+attachments:
+  - name: hello.txt
+    type: static
+    file: attachments/hello.txt
+`)},
+		"challenges/misc/a/attachments/hello.txt":  {Data: []byte("hello")},
+		"challenges/misc/a/attachments/unused.txt": {Data: []byte("unused")},
+	}
+	p, err := challengepack.Read(fsys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Type != exportTypeChallenges || len(uploads) != 1 {
-		t.Fatalf("unexpected result: %+v %v", m, uploads)
+	files, err := copyPackFiles(fsys, p, "user")
+	if err != nil {
+		t.Fatal(err)
 	}
-	up := uploads["old-1"]
-	data, err := os.ReadFile(up.FilePath)
-	if err != nil || string(data) != "hello" || up.FileSize != 5 || up.FileName != "a.txt" || up.FileID == "old-1" {
-		t.Fatalf("stored file wrong: %+v %q %v", up, data, err)
+	if len(files) != 1 {
+		t.Fatalf("copied %d files", len(files))
 	}
+	f := files["challenges/misc/a/attachments/hello.txt"]
+	data, err := os.ReadFile(f.upload.FilePath)
+	if err != nil || string(data) != "hello" || f.upload.FileName != "hello.txt" || f.upload.FileSize != 5 ||
+		f.upload.FileHash != "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" || f.upload.FileType != "text/plain; charset=utf-8" {
+		t.Fatalf("stored file wrong: %+v %q %v", f.upload, data, err)
+	}
+	files.remove(false)
+	if _, err := os.Stat(f.upload.FilePath); !os.IsNotExist(err) {
+		t.Fatalf("file not removed: %v", err)
+	}
+}
 
-	// 缺少 manifest 中声明的文件
-	if _, _, err := importArchive(buildArchive(t, manifest, nil), "user"); err == nil {
-		t.Fatal("expected error for missing file")
-	}
-	// 格式不对
-	if _, _, err := importArchive(buildArchive(t, `{"format":"other","version":1,"type":"challenges"}`, nil), "user"); err == nil {
-		t.Fatal("expected error for wrong format")
-	}
-	// 比赛包缺少 game
-	if _, _, err := importArchive(buildArchive(t, `{"format":"a1ctf-export","version":1,"type":"game"}`, nil), "user"); err == nil {
-		t.Fatal("expected error for game archive without game")
+func TestExportFileName(t *testing.T) {
+	got := exportFileName(`a/b: c`)
+	if !strings.HasPrefix(got, "a_b_ c-") || !strings.HasSuffix(got, ".zip") || len(got) != len("a_b_ c-20060102.zip") {
+		t.Fatalf("exportFileName = %q", got)
 	}
 }
