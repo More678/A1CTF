@@ -95,6 +95,11 @@
             "description": "每个条目是一个文件及其对应的 Flag，系统按队伍分配其中一个（条目可以少于队伍数，分到同一条目的队伍 Flag 相同）。\n导入压缩包时，根目录的 manifest.json（{\"文件名\": \"flag\"}）可指定 Flag，否则使用文件名（去掉扩展名）作为 Flag。选手下载时文件名统一为上面的附件名称。",
             "import_archive": "导入压缩包",
             "import_files": "导入多个文件",
+            "remove_selected": "删除所选（{{count}}）",
+            "remove_all": "删除全部",
+            "remove_title": "删除条目",
+            "remove_selected_confirm": "确定删除所选的{{count}}个条目？保存题目后生效",
+            "remove_all_confirm": "确定删除全部{{count}}个条目？保存题目后生效",
             "add_entry": "添加条目",
             "import_success": "已导入 {{count}} 个条目，请保存题目",
             "count": "共 {{count}} 个条目",
@@ -114,11 +119,16 @@
             "error": {
                 "need_pool": "动态Flag（附件池）需要一个附件池附件",
                 "need_flag_type": "附件池只能用于动态Flag（附件池）",
-                "only_one": "附件池题目只能有这一个附件",
+                "only_one": "附件池题目只能有一个附件池",
                 "empty": "附件池不能为空",
                 "file_id": "文件ID不能为空",
                 "flag": "Flag不能为空"
-            }
+            },
+            "section_title": "附件池",
+            "section_description": "上传多个附件并为每个附件填写对应的Flag，每支队伍会分配到其中一个附件，提交对应的Flag即为正确",
+            "attach_name": "选手看到的附件名",
+            "leave_title": "切换Flag类型",
+            "leave_confirm": "切换后会清空附件池中的{{count}}个条目，确定要切换吗？"
         }
     },
     "form": {

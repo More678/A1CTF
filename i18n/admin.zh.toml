@@ -608,8 +608,8 @@ description = "动态Flag（附件池）必须搭配附件池附件使用，附�
 other = "动态Flag（附件池）必须搭配附件池附件使用，附件池附件也只能用于动态Flag（附件池）"
 
 [AttachmentPoolMustBeOnlyAttachment]
-description = "附件池题目只能有一个附件池附件，不能再添加其他附件"
-other = "附件池题目只能有一个附件池附件，不能再添加其他附件"
+description = "附件池题目只能有一个附件池"
+other = "附件池题目只能有一个附件池"
 
 [AttachmentPoolEmpty]
 description = "附件池不能为空"

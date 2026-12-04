@@ -35,7 +35,7 @@ func FindPool(attachments models.AttachmentConfigs) *models.AttachmentConfig {
 
 // Validate 校验题目的附件池配置：
 //   - flag_type 为附件池 当且仅当 附件中存在附件池
-//   - 附件池题只能有这一个附件
+//   - 附件池题只能有一个附件池，可以同时带普通附件
 //   - 池非空，每个条目都有 file_id 和 flag
 func Validate(challenge *models.Challenge) error {
 	poolCount := 0
@@ -52,11 +52,12 @@ func Validate(challenge *models.Challenge) error {
 	if !isPoolFlag {
 		return nil
 	}
-	if poolCount != 1 || len(challenge.Attachments) != 1 {
+	// 附件池题目只能有一个附件池，可以同时带普通附件
+	if poolCount != 1 {
 		return ErrPoolMustBeOnly
 	}
 
-	pool := challenge.Attachments[0].Pool
+	pool := FindPool(challenge.Attachments).Pool
 	if len(pool) == 0 {
 		return ErrPoolEmpty
 	}

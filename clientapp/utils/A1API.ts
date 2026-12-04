@@ -167,6 +167,8 @@ export enum AttachmentType {
 export interface AttachmentPoolEntry {
   file_id: string;
   flag: string;
+  /** 导入时的原始文件名，仅管理端展示 */
+  file_name?: string;
 }
 
 export interface AttachmentPoolImportEntry {

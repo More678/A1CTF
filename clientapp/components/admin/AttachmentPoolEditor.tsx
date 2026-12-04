@@ -2,11 +2,13 @@ import { useRef, useState } from "react";
 import { useFieldArray, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify/unstyled";
-import { FileArchive, Files, ListChecks, PlusCircle, RefreshCcw, Trash2 } from "lucide-react";
+import { FileArchive, Files, ListChecks, ListX, PlusCircle, RefreshCcw, Trash2 } from "lucide-react";
 
 import { Button } from "components/ui/button";
+import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "components/ui/form";
 import { Input } from "components/ui/input";
 import { Badge } from "components/ui/badge";
+import { Checkbox } from "components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "components/ui/table";
 import { ConfirmDialog, DialogOption } from "components/dialogs/ConfirmDialog";
@@ -29,10 +31,12 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
     const name = `attachments.${index}.pool`;
 
     const { fields, append, remove } = useFieldArray({ control, name });
-    const entries: { file_id: string; flag: string }[] = useWatch({ control, name }) ?? [];
+    const entries: { file_id: string; flag: string; file_name?: string }[] = useWatch({ control, name }) ?? [];
 
-    // 导入时的原始文件名，仅用于展示，不保存
-    const [originalNames, setOriginalNames] = useState<Record<string, string>>({});
+    // 勾选的条目（按 useFieldArray 的 field.id 记录，删除后下标变化也不会错）
+    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const selectedCount = fields.filter((f) => selected.has(f.id)).length;
+    const allSelected = fields.length > 0 && selectedCount === fields.length;
     const [importing, setImporting] = useState(false);
     const archiveInput = useRef<HTMLInputElement>(null);
     const filesInput = useRef<HTMLInputElement>(null);
@@ -48,12 +52,8 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
         setImporting(true);
         api.admin.importAttachmentPool(data).then((res) => {
             const imported = res.data.data;
-            imported.forEach((e) => append({ file_id: e.file_id, flag: e.flag }));
-            setOriginalNames((prev) => {
-                const next = { ...prev };
-                imported.forEach((e) => { next[e.file_id] = e.file_name; });
-                return next;
-            });
+            // 原始文件名随条目一起保存，保存后仍可看到
+            imported.forEach((e) => append({ file_id: e.file_id, flag: e.flag, file_name: e.file_name }));
             form.trigger(name);
             toast.success(t("attachment.pool.import_success", { count: imported.length }));
         }).finally(() => {
@@ -62,6 +62,38 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
             if (filesInput.current) filesInput.current.value = "";
         });
     };
+
+    const toggle = (id: string, checked: boolean) => {
+        setSelected((prev) => {
+            const next = new Set(prev);
+            if (checked) next.add(id); else next.delete(id);
+            return next;
+        });
+    };
+
+    const removeEntries = (indexes: number[], message: string) => {
+        if (indexes.length === 0) return;
+        setDialogOption({
+            isOpen: true,
+            title: t("attachment.pool.remove_title"),
+            message,
+            onConfirm: () => {
+                remove(indexes);
+                setSelected(new Set());
+                form.trigger(name);
+            },
+        });
+    };
+
+    const removeSelected = () => removeEntries(
+        fields.flatMap((f, i) => (selected.has(f.id) ? [i] : [])),
+        t("attachment.pool.remove_selected_confirm", { count: selectedCount }),
+    );
+
+    const removeAll = () => removeEntries(
+        fields.map((_, i) => i),
+        t("attachment.pool.remove_all_confirm", { count: fields.length }),
+    );
 
     const reassign = () => {
         if (!challengeId) return;
@@ -122,7 +154,19 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
                 ) : null}
             </div>
 
-            <span className="text-sm">{t("attachment.pool.count", { count: fields.length })}</span>
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm">{t("attachment.pool.count", { count: fields.length })}</span>
+                <div className="flex-1" />
+                <Button type="button" variant="outline" size="sm" disabled={selectedCount === 0} onClick={removeSelected}>
+                    <ListX />
+                    {t("attachment.pool.remove_selected", { count: selectedCount })}
+                </Button>
+                <Button type="button" variant="outline" size="sm" disabled={fields.length === 0} onClick={removeAll}
+                    className="text-destructive hover:text-destructive">
+                    <Trash2 />
+                    {t("attachment.pool.remove_all")}
+                </Button>
+            </div>
             {form.formState.errors?.attachments?.[index]?.pool?.message && (
                 <span className="text-sm text-destructive">{form.formState.errors.attachments[index].pool.message}</span>
             )}
@@ -132,6 +176,10 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
                     <Table>
                         <TableHeader>
                             <TableRow>
+                                <TableHead className="w-[40px]">
+                                    <Checkbox checked={allSelected ? true : selectedCount > 0 ? "indeterminate" : false}
+                                        onCheckedChange={(v) => setSelected(v === true ? new Set(fields.map((f) => f.id)) : new Set())} />
+                                </TableHead>
                                 <TableHead className="w-[60px]">#</TableHead>
                                 <TableHead>{t("attachment.pool.file_id")}</TableHead>
                                 <TableHead>Flag</TableHead>
@@ -140,20 +188,26 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
                         </TableHeader>
                         <TableBody>
                             {fields.map((field, i) => (
-                                <TableRow key={field.id}>
+                                <TableRow key={field.id} data-state={selected.has(field.id) ? "selected" : undefined}>
+                                    <TableCell>
+                                        <Checkbox checked={selected.has(field.id)} onCheckedChange={(v) => toggle(field.id, v === true)} />
+                                    </TableCell>
                                     <TableCell>{i + 1}</TableCell>
                                     <TableCell>
                                         <Input {...form.register(`${name}.${i}.file_id`)} className="font-mono text-xs"
                                             placeholder={t("attachment.pool.file_id")} />
-                                        {originalNames[entries[i]?.file_id] && (
-                                            <span className="text-xs text-muted-foreground">{originalNames[entries[i].file_id]}</span>
+                                        {entries[i]?.file_name && (
+                                            <span className="block truncate text-xs text-muted-foreground" title={entries[i].file_name}>{entries[i].file_name}</span>
                                         )}
                                     </TableCell>
                                     <TableCell>
                                         <Input {...form.register(`${name}.${i}.flag`)} className="font-mono text-xs" />
                                     </TableCell>
                                     <TableCell>
-                                        <Button type="button" size="icon" variant="ghost" onClick={() => remove(i)}>
+                                        <Button type="button" size="icon" variant="ghost" onClick={() => {
+                                            remove(i);
+                                            toggle(field.id, false);
+                                        }}>
                                             <Trash2 />
                                         </Button>
                                     </TableCell>
@@ -247,7 +301,7 @@ export const POOL_DEFAULT_ATTACHMENT = {
     attach_url: "",
     download_hash: "",
     generate_script: "",
-    pool: [] as { file_id: string; flag: string }[],
+    pool: [] as { file_id: string; flag: string; file_name?: string }[],
 };
 
 const POOL_FLAG_TYPE = "FlagTypeAttachmentPool";
@@ -255,34 +309,92 @@ const POOL_ATTACH_TYPE = "ATTACHMENTPOOR";
 
 type PoolFormAttachment = { attach_type: string; pool?: { file_id: string; flag: string }[] };
 
-/** 附件类型切换时联动 flag 类型：选中附件池 => 动态Flag（附件池）；离开附件池 => 静态 Flag */
-export function onAttachTypeChange(form: any, index: number, value: string) {
-    if (value === POOL_ATTACH_TYPE) {
-        if (!form.getValues(`attachments.${index}.pool`)) {
-            form.setValue(`attachments.${index}.pool`, []);
-        }
-        form.setValue("flag_type", POOL_FLAG_TYPE);
-        return;
-    }
-    if (form.getValues("flag_type") === POOL_FLAG_TYPE) {
-        const attachments: PoolFormAttachment[] = form.getValues("attachments") ?? [];
-        const otherPool = attachments.some((a, i) => i !== index && a.attach_type === POOL_ATTACH_TYPE);
-        if (!otherPool) form.setValue("flag_type", "FlagTypeStatic");
-    }
+/** 附件池附件在附件列表里的位置，没有返回 -1 */
+export function poolAttachmentIndex(attachments: PoolFormAttachment[] | undefined): number {
+    return (attachments ?? []).findIndex((a) => a.attach_type === POOL_ATTACH_TYPE);
 }
 
-/** flag 类型切换时联动附件：选中动态Flag（附件池）=> 附件只保留一个附件池；离开 => 移除附件池 */
+/**
+ * flag 类型切换时联动附件池：选中动态Flag（附件池）=> 没有附件池时添加一个（保留普通附件）；离开 => 移除附件池。
+ * 附件池的 flag 来自附件池，文字匹配和脚本匹配（ctx.pool_flag）都可以用，不改评测方式。
+ */
 export function onFlagTypeChange(form: any, value: string) {
     const attachments: PoolFormAttachment[] = form.getValues("attachments") ?? [];
     const pools = attachments.filter((a) => a.attach_type === POOL_ATTACH_TYPE);
     if (value === POOL_FLAG_TYPE) {
-        // 附件池的 flag 来自附件池，文字匹配和脚本匹配（ctx.pool_flag）都可以用，不改评测方式
-        if (pools.length !== 1 || attachments.length !== 1) {
-            form.setValue("attachments", [pools[0] ?? { ...POOL_DEFAULT_ATTACHMENT, pool: [] }]);
+        if (pools.length === 0) {
+            form.setValue("attachments", [...attachments, { ...POOL_DEFAULT_ATTACHMENT, pool: [] }]);
         }
     } else if (pools.length > 0) {
         form.setValue("attachments", attachments.filter((a) => a.attach_type !== POOL_ATTACH_TYPE));
     }
+}
+
+/**
+ * Flag 类型下拉的切换逻辑：从附件池切走且附件池里已有条目时先弹窗确认，避免误点丢掉已上传的文件。
+ */
+export function useFlagTypeSwitch(form: any) {
+    const { t } = useTranslation("challenge_edit");
+    const [dialogOption, setDialogOption] = useState<DialogOption>({ isOpen: false, message: "" });
+
+    const change = (value: string, onChange: (value: string) => void) => {
+        const apply = () => {
+            onChange(value);
+            onFlagTypeChange(form, value);
+        };
+        const attachments: PoolFormAttachment[] = form.getValues("attachments") ?? [];
+        const pool = attachments[poolAttachmentIndex(attachments)];
+        if (form.getValues("flag_type") === POOL_FLAG_TYPE && value !== POOL_FLAG_TYPE && (pool?.pool?.length ?? 0) > 0) {
+            setDialogOption({
+                isOpen: true,
+                title: t("attachment.pool.leave_title"),
+                message: t("attachment.pool.leave_confirm", { count: pool!.pool!.length }),
+                onConfirm: apply,
+            });
+            return;
+        }
+        apply();
+    };
+
+    const dialog = <ConfirmDialog settings={dialogOption} setSettings={setDialogOption} />;
+    return { change, dialog };
+}
+
+/**
+ * Flag 类型为动态Flag（附件池）时显示在判题区的附件池配置：选手看到的附件名和附件池条目。
+ * 数据仍保存在 attachments 里的附件池附件中。
+ */
+export function PoolFlagSection({ control, form, challengeId }: { control: any; form: any; challengeId?: number }) {
+    const { t } = useTranslation("challenge_edit");
+    const attachments: PoolFormAttachment[] = useWatch({ control, name: "attachments" }) ?? [];
+    const index = poolAttachmentIndex(attachments);
+    if (index < 0) return null;
+
+    return (
+        <div className="flex flex-col gap-4 rounded-xl border border-border/50 p-4">
+            <div className="flex flex-col gap-1">
+                <span className="font-semibold">{t("attachment.pool.section_title")}</span>
+                <span className="text-[13px] text-muted-foreground">{t("attachment.pool.section_description")}</span>
+            </div>
+            <FormField
+                control={control}
+                name={`attachments.${index}.attach_name`}
+                render={({ field }) => (
+                    <FormItem>
+                        <div className="flex items-center h-[20px]">
+                            <FormLabel>{t("attachment.pool.attach_name")}</FormLabel>
+                            <div className="flex-1" />
+                            <FormMessage className="text-[14px]" />
+                        </div>
+                        <FormControl>
+                            <Input {...field} value={field.value ?? ""} />
+                        </FormControl>
+                    </FormItem>
+                )}
+            />
+            <AttachmentPoolEditor control={control} form={form} index={index} challengeId={challengeId} />
+        </div>
+    );
 }
 
 /** zod superRefine：与后端 attachmentpool.Validate 保持一致 */
@@ -301,10 +413,10 @@ export function refinePoolForm(
     }
     poolIndexes.forEach((i) => {
         if (!isPoolFlag) {
-            ctx.addIssue({ code: "custom", path: ["attachments", i, "attach_type"], message: t("attachment.pool.error.need_flag_type") });
+            ctx.addIssue({ code: "custom", path: ["flag_type"], message: t("attachment.pool.error.need_flag_type") });
         }
-        if (values.attachments.length !== 1) {
-            ctx.addIssue({ code: "custom", path: ["attachments", i, "attach_type"], message: t("attachment.pool.error.only_one") });
+        if (poolIndexes.length !== 1) {
+            ctx.addIssue({ code: "custom", path: ["flag_type"], message: t("attachment.pool.error.only_one") });
         }
         if (!values.attachments[i].pool || values.attachments[i].pool!.length === 0) {
             ctx.addIssue({ code: "custom", path: ["attachments", i, "pool"], message: t("attachment.pool.error.empty") });

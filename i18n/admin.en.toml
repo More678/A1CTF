@@ -608,8 +608,8 @@ description = "Dynamic Flag (Attachment Pool) must be used together with an atta
 other = "Dynamic Flag (Attachment Pool) must be used together with an attachment pool, and vice versa"
 
 [AttachmentPoolMustBeOnlyAttachment]
-description = "An attachment pool challenge can only have a single attachment pool and no other attachments"
-other = "An attachment pool challenge can only have a single attachment pool and no other attachments"
+description = "An attachment pool challenge can only have one attachment pool"
+other = "An attachment pool challenge can only have one attachment pool"
 
 [AttachmentPoolEmpty]
 description = "The attachment pool cannot be empty"

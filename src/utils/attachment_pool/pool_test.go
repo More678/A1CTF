@@ -58,7 +58,7 @@ func TestValidate(t *testing.T) {
 		{"static challenge without pool", &models.Challenge{FlagType: models.FlagTypeStatic, Attachments: models.AttachmentConfigs{static}}, nil},
 		{"pool flag without pool attachment", poolChallenge(static), ErrPoolFlagTypeMismatch},
 		{"pool attachment with dynamic flag", &models.Challenge{FlagType: models.FlagTypeDynamic, Attachments: models.AttachmentConfigs{pool}}, ErrPoolFlagTypeMismatch},
-		{"pool plus another attachment", poolChallenge(pool, static), ErrPoolMustBeOnly},
+		{"pool plus another attachment", poolChallenge(static, pool), nil},
 		{"two pools", poolChallenge(pool, pool), ErrPoolMustBeOnly},
 		{"empty pool", poolChallenge(models.AttachmentConfig{AttachType: models.AttachmentTypeAttachmentPool}), ErrPoolEmpty},
 		{"entry without flag", poolChallenge(models.AttachmentConfig{AttachType: models.AttachmentTypeAttachmentPool, Pool: poolOf(" ")}), ErrPoolInvalidEntry},

@@ -95,6 +95,11 @@
             "description": "Each entry is a file with its flag. Every team is assigned one entry (there may be fewer entries than teams; teams sharing an entry share the flag).\nWhen importing an archive, a root manifest.json ({\"file name\": \"flag\"}) sets the flags; otherwise the file name without extension is used. Players always download the file under the attachment name above.",
             "import_archive": "Import Archive",
             "import_files": "Import Files",
+            "remove_selected": "Delete selected ({{count}})",
+            "remove_all": "Delete all",
+            "remove_title": "Delete entries",
+            "remove_selected_confirm": "Delete the {{count}} selected entries? Takes effect after the challenge is saved.",
+            "remove_all_confirm": "Delete all {{count}} entries? Takes effect after the challenge is saved.",
             "add_entry": "Add Entry",
             "import_success": "Imported {{count}} entries, remember to save the challenge",
             "count": "{{count}} entries",
@@ -114,11 +119,16 @@
             "error": {
                 "need_pool": "Dynamic Flag (Attachment Pool) requires an attachment pool",
                 "need_flag_type": "An attachment pool can only be used with Dynamic Flag (Attachment Pool)",
-                "only_one": "An attachment pool challenge can only have this single attachment",
+                "only_one": "An attachment pool challenge can only have one attachment pool",
                 "empty": "The attachment pool cannot be empty",
                 "file_id": "File ID is required",
                 "flag": "Flag is required"
-            }
+            },
+            "section_title": "Attachment Pool",
+            "section_description": "Upload several attachments and enter the flag for each one. Each team is assigned one attachment and must submit its flag.",
+            "attach_name": "Attachment name shown to players",
+            "leave_title": "Change flag type",
+            "leave_confirm": "Switching clears the {{count}} entries in the attachment pool. Continue?"
         }
     },
     "form": {

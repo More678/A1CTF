@@ -4192,6 +4192,9 @@ components:
           type: string
         flag:
           type: string
+        file_name:
+          type: string
+          description: Original file name from import, shown to admins only
       required:
         - file_id
         - flag

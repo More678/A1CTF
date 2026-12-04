@@ -25,6 +25,8 @@ const (
 type AttachmentPoolEntry struct {
 	FileID string `json:"file_id"`
 	Flag   string `json:"flag"`
+	// FileName 导入时的原始文件名，只给管理端展示（选手下载时用附件名称）
+	FileName string `json:"file_name,omitempty"`
 }
 
 type AttachmentConfig struct {

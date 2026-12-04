@@ -24,7 +24,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "components/ui/button";
 
-import { Bitcoin, Cloud, FileCode, Github, PlusCircle, Save, ScanBarcode, ShieldCheck, TableProperties, Trash2, Upload } from "lucide-react"
+import { Bitcoin, Cloud, FileCode, Github, PlusCircle, Save, ScanBarcode, ShieldCheck, Trash2, Upload } from "lucide-react"
 
 
 import { Binary, Bot, Bug, FileSearch, GlobeLock, HardDrive, MessageSquareLock, Radar, Smartphone, SquareCode } from "lucide-react"
@@ -38,7 +38,7 @@ import useSWR from "swr";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { JudgeScriptEditor, useScriptFlagConfig } from "components/admin/judge/JudgeScriptEditor";
-import { AttachmentPoolEditor, onAttachTypeChange, onFlagTypeChange, refinePoolForm, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
+import { PoolFlagSection, refinePoolForm, useFlagTypeSwitch, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
 
 interface ContainerFormProps {
     control: any;
@@ -52,7 +52,6 @@ interface AttachmentFormProps {
     form: any;
     removeAttachment: (index: number) => void;
     onFormSubmit: () => Promise<void>;
-    challengeId?: number;
 }
 
 function ContainerForm({ control, index, removeContainer }: ContainerFormProps) {
@@ -319,7 +318,7 @@ function ContainerForm({ control, index, removeContainer }: ContainerFormProps) 
     );
 }
 
-function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, challengeId }: AttachmentFormProps) {
+function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit }: AttachmentFormProps) {
 
     const attachType = useWatch({
         control,
@@ -363,7 +362,6 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                             </div>
                             <Select onValueChange={(e) => {
                                 field.onChange(e)
-                                onAttachTypeChange(form, index, e)
                             }} value={field.value}>
                                 <FormControl>
                                     <SelectTrigger>
@@ -388,12 +386,6 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                                             <div className="w-full flex gap-2 items-center h-[30px]">
                                                 <Cloud size={21} />
                                                 <span className="text-[14px] font-bold">远程附件</span>
-                                            </div>
-                                        </SelectItem>
-                                        <SelectItem value="ATTACHMENTPOOR">
-                                            <div className="w-full flex gap-2 items-center h-[30px]">
-                                                <TableProperties size={21} />
-                                                <span className="text-[14px] font-bold">附件池</span>
                                             </div>
                                         </SelectItem>
                                     </SelectContent>
@@ -467,9 +459,6 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                         </FormItem>
                     )}
                 />
-            )}
-            {attachType == "ATTACHMENTPOOR" && (
-                <AttachmentPoolEditor control={control} form={form} index={index} challengeId={challengeId} />
             )}
         </div>
     );
@@ -571,6 +560,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                 pool: z.array(z.object({
                     file_id: z.string().min(1, { message: t("attachment.pool.error.file_id") }),
                     flag: z.string().trim().min(1, { message: t("attachment.pool.error.flag") }),
+                    file_name: z.string().optional(),
                 })).optional(),
             })
         )
@@ -665,6 +655,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
     const scriptFlag = useScriptFlagConfig(form);
     const { t: tScript } = useTranslation('judge_script');
     const { update: updateChallenge, dialog: poolConfirmDialog } = usePoolAwareChallengeUpdate();
+    const { change: switchFlagType, dialog: flagTypeSwitchDialog } = useFlagTypeSwitch(form);
 
     async function onSubmit(values: z.infer<typeof formSchema>) {
         const finalData = {
@@ -701,6 +692,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
     return (
         <Form {...form}>
             {poolConfirmDialog}
+            {flagTypeSwitchDialog}
             <div className="space-y-8 w-full">
                 <div className="flex gap-10 items-center">
                     <div className="w-1/3">
@@ -770,7 +762,8 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                                         <div className="flex-1" />
                                         <FormMessage className="text-[14px]" />
                                     </div>
-                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                    {/* 比赛内的评测模式只在「基本设置」页修改，这里只读 */}
+                                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled>
                                         <FormControl>
                                             <SelectTrigger>
                                                 <SelectValue placeholder="选择一个评测模式" />
@@ -792,7 +785,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                                         </SelectContent>
                                     </Select>
                                     <FormDescription>
-                                        请选择一个类别
+                                        评测模式请在「基本设置」中修改
                                     </FormDescription>
                                 </FormItem>
                             )}
@@ -833,7 +826,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                                 <div className="flex-1" />
                                 <FormMessage className="text-[14px]" />
                             </div>
-                            <Select onValueChange={(e) => { field.onChange(e); onFlagTypeChange(form, e) }} value={field.value} disabled={!!scriptFlag.flagType}>
+                            <Select onValueChange={(e) => switchFlagType(e, field.onChange)} value={field.value} disabled={!!scriptFlag.flagType}>
                                 <FormControl>
                                     <SelectTrigger>
                                         <SelectValue placeholder="选择一个Flag类型" />
@@ -865,6 +858,9 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                         </FormItem>
                     )}
                 />
+                {flagType == "FlagTypeAttachmentPool" && (
+                    <PoolFlagSection control={form.control} form={form} challengeId={challengeInfo?.challenge_id} />
+                )}
 
                 {judgeType === "SCRIPT" && (
                     <FormField
@@ -972,7 +968,6 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                         <Button
                             type="button"
                             variant={"outline"}
-                            disabled={flagType == "FlagTypeAttachmentPool"}
                             onClick={() =>
                                 appendAttachment({
                                     attach_hash: null,
@@ -988,14 +983,13 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                             添加附件
                         </Button>
                     </div>
-                    {attachmentsFields.length > 0 ? attachmentsFields.map((attachment, index) => (
+                    {attachmentsFields.some((a) => (a as { attach_type?: string }).attach_type !== "ATTACHMENTPOOR") ? attachmentsFields.map((attachment, index) => (attachment as { attach_type?: string }).attach_type === "ATTACHMENTPOOR" ? null : (
                         <AttachmentForm
                             key={index}
                             control={form.control}
                             index={index}
                             form={form}
                             removeAttachment={removeAttachment}
-                            challengeId={challengeInfo?.challenge_id}
                             onFormSubmit={async () => {
                                 return new Promise<void>((resolve, reject) => {
                                     form.handleSubmit(

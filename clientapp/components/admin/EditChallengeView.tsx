@@ -24,7 +24,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "../ui/button";
 
-import { Bitcoin, CircleArrowLeft, Cloud, FileCode, Github, PlusCircle, Save, ScanBarcode, ShieldCheck, TableProperties, Trash2, Upload } from "lucide-react"
+import { Bitcoin, CircleArrowLeft, Cloud, FileCode, Github, PlusCircle, Save, ScanBarcode, ShieldCheck, Trash2, Upload } from "lucide-react"
 
 import { JudgeScriptEditor, useScriptFlagConfig } from 'components/admin/judge/JudgeScriptEditor';
 
@@ -39,7 +39,7 @@ import { UploadFileDialog } from "components/dialogs/UploadFileDialog";
 import { Switch } from "components/ui/switch";
 import { useTheme } from "next-themes";
 import LazyThemedEditor from "components/modules/LazyThemedEditor";
-import { AttachmentPoolEditor, onAttachTypeChange, onFlagTypeChange, refinePoolForm, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
+import { PoolFlagSection, refinePoolForm, useFlagTypeSwitch, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
 import { useTranslation, Trans } from "react-i18next";
 
 interface ContainerFormProps {
@@ -54,7 +54,6 @@ interface AttachmentFormProps {
     form: any;
     removeAttachment: (index: number) => void;
     onFormSubmit: () => Promise<void>;
-    challengeId?: number;
 }
 
 function ContainerForm({ control, index, removeContainer }: ContainerFormProps) {
@@ -325,7 +324,7 @@ function ContainerForm({ control, index, removeContainer }: ContainerFormProps) 
     );
 }
 
-function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, challengeId }: AttachmentFormProps) {
+function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit }: AttachmentFormProps) {
 
     const attachType = useWatch({
         control,
@@ -371,7 +370,6 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                             </div>
                             <Select onValueChange={(e) => {
                                 field.onChange(e)
-                                onAttachTypeChange(form, index, e)
                             }} value={field.value}>
                                 <FormControl>
                                     <SelectTrigger>
@@ -395,12 +393,6 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                                         <div className="w-full flex gap-2 items-center h-[30px]">
                                             <Cloud size={21} />
                                             <span className="text-[14px] font-bold">{t("attachment.type.remote")}</span>
-                                        </div>
-                                    </SelectItem>
-                                    <SelectItem value="ATTACHMENTPOOR">
-                                        <div className="w-full flex gap-2 items-center h-[30px]">
-                                            <TableProperties size={21} />
-                                            <span className="text-[14px] font-bold">{t("attachment.type.pool")}</span>
                                         </div>
                                     </SelectItem>
                                 </SelectContent>
@@ -475,9 +467,6 @@ function AttachmentForm({ control, index, form, removeAttachment, onFormSubmit, 
                         </Button>
                     </UploadFileDialog>
                 </div>
-            )}
-            {attachType == "ATTACHMENTPOOR" && (
-                <AttachmentPoolEditor control={control} form={form} index={index} challengeId={challengeId} />
             )}
         </div>
     );
@@ -557,6 +546,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                 pool: z.array(z.object({
                     file_id: z.string().min(1, { message: t("attachment.pool.error.file_id") }),
                     flag: z.string().trim().min(1, { message: t("attachment.pool.error.flag") }),
+                    file_name: z.string().optional(),
                 })).optional(),
             })
         )
@@ -651,6 +641,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
     const scriptFlag = useScriptFlagConfig(form);
     const { t: tScript } = useTranslation('judge_script');
     const { update: updateChallenge, dialog: poolConfirmDialog } = usePoolAwareChallengeUpdate();
+    const { change: switchFlagType, dialog: flagTypeSwitchDialog } = useFlagTypeSwitch(form);
 
     async function onSubmit(values: z.infer<typeof formSchema>) {
         const finalData = {
@@ -696,6 +687,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
     return (
         <div className="absolute w-screen h-screen bg-background items-center justify-center flex select-none overflow-x-hidden overflow-hidden">
             {poolConfirmDialog}
+            {flagTypeSwitchDialog}
             <Form {...form}>
                 <MacScrollbar className="h-full w-full flex flex-col items-center"
                     skin={theme == "light" ? "light" : "dark"}
@@ -844,7 +836,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                                 <div className="flex-1" />
                                                 <FormMessage className="text-[14px]" />
                                             </div>
-                                            <Select onValueChange={(e) => { field.onChange(e); onFlagTypeChange(form, e) }} value={field.value} disabled={!!scriptFlag.flagType}>
+                                            <Select onValueChange={(e) => switchFlagType(e, field.onChange)} value={field.value} disabled={!!scriptFlag.flagType}>
                                                 <FormControl>
                                                     <SelectTrigger>
                                                         <SelectValue placeholder={t("form.flag.placeholder")} />
@@ -874,6 +866,9 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                         </FormItem>
                                     )}
                                 />
+                                {flagType == "FlagTypeAttachmentPool" && (
+                                    <PoolFlagSection control={form.control} form={form} challengeId={isCreate ? undefined : challenge_info.challenge_id} />
+                                )}
                                 {flagType != "FlagTypeAttachmentPool" && <FormField
                                     control={form.control}
                                     name="judge_config.flag_template"
@@ -1013,7 +1008,6 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                     type="button"
                                     variant={"outline"}
                                     className="[&_svg]:size-5"
-                                    disabled={flagType == "FlagTypeAttachmentPool"}
                                     onClick={() =>
                                         appendAttachment({
                                             attach_hash: null,
@@ -1029,14 +1023,13 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                     {t("attachment.add")}
                                 </Button>
                             </div>
-                            {attachmentsFields.length > 0 ? attachmentsFields.map((attachment, index) => (
+                            {attachmentsFields.some((a) => (a as { attach_type?: string }).attach_type !== "ATTACHMENTPOOR") ? attachmentsFields.map((attachment, index) => (attachment as { attach_type?: string }).attach_type === "ATTACHMENTPOOR" ? null : (
                                 <AttachmentForm
                                     key={index}
                                     control={form.control}
                                     index={index}
                                     form={form}
                                     removeAttachment={removeAttachment}
-                                    challengeId={isCreate ? undefined : challenge_info.challenge_id}
                                     onFormSubmit={async () => {
                                         return new Promise<void>((resolve, reject) => {
                                             form.handleSubmit(
