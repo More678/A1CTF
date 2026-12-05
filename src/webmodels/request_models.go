@@ -248,4 +248,6 @@ type JudgeScriptTestContext struct {
 type AdminTestJudgeScriptPayload struct {
 	Script  string                 `json:"script" binding:"required"`
 	Context JudgeScriptTestContext `json:"ctx"`
+	// Leet 生成示例分段 flag 时是否做 leet 变换，不填视为开启
+	Leet *bool `json:"leet,omitempty"`
 }

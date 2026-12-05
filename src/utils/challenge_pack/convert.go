@@ -27,6 +27,9 @@ func strPtr(s string) *string {
 func judgeConfig(j JudgeYAML, script string) *models.JudgeConfig {
 	jt, _ := lookup(judgeTypes, j.Type)
 	cfg := &models.JudgeConfig{JudgeType: jt, FlagTemplate: strPtr(j.FlagTemplate)}
+	if j.Leet != nil && !*j.Leet {
+		cfg.Leet = j.Leet
+	}
 	if jt == models.JudgeTypeScript {
 		cfg.JudgeScript = &script
 	}

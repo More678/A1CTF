@@ -27,12 +27,14 @@ type CreateTeamFlagPayload struct {
 	TeamHash     string
 	TeamName     string
 	FlagType     models.FlagType
+	// NoLeet 关闭 leet 变换。用反向的字段，旧版本入队的任务解码后为 false，保持原来的行为
+	NoLeet bool
 	// PartTemplates 分段得分题目各分段的动态 flag 模板（分段 id -> 模板）
 	PartTemplates map[string]string
 }
 
-func NewTeamFlagCreateTask(flagTemplate string, teamID int64, gameID int64, challengeID int64, teamHash string, teamName string, flagType models.FlagType, partTemplates map[string]string) error {
-	payload, err := msgpack.Marshal(CreateTeamFlagPayload{FlagTemplate: flagTemplate, TeamID: teamID, GameID: gameID, ChallengeID: challengeID, TeamHash: teamHash, TeamName: teamName, FlagType: flagType, PartTemplates: partTemplates})
+func NewTeamFlagCreateTask(flagTemplate string, teamID int64, gameID int64, challengeID int64, teamHash string, teamName string, flagType models.FlagType, leet bool, partTemplates map[string]string) error {
+	payload, err := msgpack.Marshal(CreateTeamFlagPayload{FlagTemplate: flagTemplate, TeamID: teamID, GameID: gameID, ChallengeID: challengeID, TeamHash: teamHash, TeamName: teamName, FlagType: flagType, NoLeet: !leet, PartTemplates: partTemplates})
 	if err != nil {
 		return err
 	}
@@ -56,7 +58,7 @@ func generateUniqueFlag(p *CreateTeamFlagPayload, template string, used map[stri
 			"challenge_id": fmt.Sprintf("%d", p.ChallengeID),
 			"team_hash":    p.TeamHash,
 			"team_name":    p.TeamName,
-		}, p.FlagType == models.FlagTypeDynamic)
+		}, p.FlagType == models.FlagTypeDynamic && !p.NoLeet)
 
 		if _, exists := used[flag]; exists {
 			continue

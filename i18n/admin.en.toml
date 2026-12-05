@@ -690,3 +690,11 @@ other = "Slug may only contain lowercase letters, digits and hyphens, must not s
 [ChallengeSlugExists]
 description = "Slug is already used by another challenge"
 other = "Slug is already used by another challenge"
+
+[StaticFlagHasVariable]
+description = "Static flags are compared literally and template variables are not replaced. Use a dynamic flag for per-team flags"
+other = "Static flags are compared literally and template variables are not replaced. Use a dynamic flag for per-team flags"
+
+[NoLeetNeedsTeamVariable]
+description = "With leet off, the flag template must contain [team_hash], [team_name], [uuid] or [random_string_N], otherwise every team gets the same flag"
+other = "With leet off, the flag template must contain [team_hash], [team_name], [uuid] or [random_string_N], otherwise every team gets the same flag"

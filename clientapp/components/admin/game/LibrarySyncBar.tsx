@@ -11,10 +11,12 @@ import { AdminChallengeConfig } from "utils/A1API";
 import { api } from "utils/ApiHelper";
 import { cn } from "lib/utils";
 
-const SYNC_FIELDS = ["judge_type", "judge_script", "flag_template"] as const;
+const SYNC_FIELDS = ["judge_type", "judge_script", "flag_template", "leet"] as const;
 type SyncField = typeof SYNC_FIELDS[number];
 
 const normalize = (field: SyncField, value: unknown): string => {
+    // leet 不填视为开启
+    if (field === "leet") return value === false ? "off" : "on";
     const text = (value as string | null | undefined) ?? "";
     // 文字匹配时脚本内容不参与比较
     return field === "judge_script" ? text.trim() : text;
@@ -46,7 +48,8 @@ export function LibrarySyncBar({ form, challengeId }: { form: any; challengeId: 
     const copyFromLibrary = () => {
         for (const field of SYNC_FIELDS) {
             const value = libraryConfig[field];
-            form.setValue(`judge_config.${field}`, field === "judge_type" ? value : (value ?? ""), { shouldDirty: true, shouldValidate: true });
+            const next = field === "leet" ? value !== false : field === "judge_type" ? value : (value ?? "");
+            form.setValue(`judge_config.${field}`, next, { shouldDirty: true, shouldValidate: true });
         }
         toast.success(t("library_sync.copy_success"));
     };
@@ -68,6 +71,7 @@ export function LibrarySyncBar({ form, challengeId }: { form: any; challengeId: 
                             judge_type: judgeConfig.judge_type,
                             judge_script: judgeConfig.judge_script,
                             flag_template: judgeConfig.flag_template,
+                            leet: judgeConfig.leet !== false,
                         },
                     });
                 }).then(() => {

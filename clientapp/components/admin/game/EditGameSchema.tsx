@@ -51,6 +51,7 @@ export const GameChallengeSchema = z.object({
         }),
         judge_script: z.string().optional(),
         flag_template: z.string().optional(),
+        leet: z.boolean().optional(),
     }),
 })
 
@@ -114,6 +115,7 @@ export const EditGameFormSchema = z.object({
                 }),
                 judge_script: z.string().optional(),
                 flag_template: z.string().optional(),
+                leet: z.boolean().optional(),
             }),
         })
     ),

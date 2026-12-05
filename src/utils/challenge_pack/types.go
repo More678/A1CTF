@@ -59,6 +59,8 @@ type ChallengeYAML struct {
 type JudgeYAML struct {
 	Type         string `yaml:"type"`
 	FlagTemplate string `yaml:"flag_template,omitempty"`
+	// Leet 只有关闭时才写 false，不写为开启
+	Leet *bool `yaml:"leet,omitempty"`
 }
 
 type ContainerYAML struct {

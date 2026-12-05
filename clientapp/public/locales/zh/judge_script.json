@@ -88,7 +88,7 @@
             "[game_id] 部分会被替换成比赛ID",
             "[uuid] 部分会被替换成随机UUID",
             "[random_string_??] 部分会被替换成随机字符串，其中??表示字符串长度",
-            "动态Flag题目按模板为每支队伍生成flag并启用Leet（模板变量部分不会被Leet替换），脚本里通过ctx.team_flag、ctx.part_flags读取",
+            "动态Flag题目按模板为每支队伍生成flag，默认启用Leet（模板变量部分不会被Leet替换，可在评测配置中关闭），脚本里通过ctx.team_flag、ctx.part_flags读取",
             "其他字符串可以用utils.render_flag(s)替换其中的[team_hash]、[team_name]、[game_id]；随机变量只能写在FLAG和PARTS里"
         ]
     }

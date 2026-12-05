@@ -95,6 +95,32 @@ func validateJudgeScript(c *gin.Context, cfg *models.JudgeConfig, flagType model
 		}
 		return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "InvalidFlagTemplate"})
 	}
+	return validateFlagVariables(c, cfg, flagType)
+}
+
+// validateFlagVariables 检查 flag 模板里的模板变量：
+// 静态 Flag 按原文比对，模板变量不会被替换，不能使用；
+// 动态 Flag 关闭 leet 时，模板里必须有区分队伍的变量，否则各队 flag 相同，无法生成
+func validateFlagVariables(c *gin.Context, cfg *models.JudgeConfig, flagType models.FlagType) string {
+	switch {
+	case flagType == models.FlagTypeStatic && cfg.JudgeType == models.JudgeTypeDynamic:
+		if cfg.FlagTemplate != nil && general.HasTemplateVariable(*cfg.FlagTemplate) {
+			return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "StaticFlagHasVariable"})
+		}
+	case flagType == models.FlagTypeDynamic && !cfg.LeetEnabled():
+		templates := []string{}
+		if cfg.FlagTemplate != nil {
+			templates = append(templates, *cfg.FlagTemplate)
+		}
+		for _, t := range cfg.PartFlagTemplates() {
+			templates = append(templates, t)
+		}
+		for _, t := range templates {
+			if !general.HasTeamVariable(t) {
+				return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "NoLeetNeedsTeamVariable"})
+			}
+		}
+	}
 	return ""
 }
 
@@ -125,7 +151,7 @@ func AdminTestJudgeScript(c *gin.Context) {
 				"challenge_id": strconv.FormatInt(payload.Context.ChallengeID, 10),
 				"team_hash":    payload.Context.TeamHash,
 				"team_name":    payload.Context.TeamName,
-			}, true)
+			}, payload.Leet == nil || *payload.Leet)
 		}
 	}
 

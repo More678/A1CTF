@@ -238,6 +238,8 @@ export interface Container {
 
 export interface JudgeConfig {
   flag_template: string;
+  /** 动态Flag生成时是否做leet变换，不填视为开启 */
+  leet?: boolean;
   judge_script?: string | null;
   judge_type: JudgeType;
   /** 分段得分题目的分段，保存时由后端从脚本 PARTS 常量读出 */
@@ -312,6 +314,8 @@ export interface JudgeScriptTestContext {
 export interface AdminTestJudgeScriptPayload {
   script: string;
   ctx: JudgeScriptTestContext;
+  /** 生成示例分段flag时是否做leet变换，不填视为开启 */
+  leet?: boolean;
 }
 
 export interface AdminTestJudgeScriptResult {

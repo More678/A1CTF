@@ -37,6 +37,10 @@ func judgeYAML(cfg *models.JudgeConfig) (JudgeYAML, string) {
 		return JudgeYAML{Type: judgeTypes[models.JudgeTypeDynamic]}, ""
 	}
 	j := JudgeYAML{Type: judgeTypes[cfg.JudgeType], FlagTemplate: deref(cfg.FlagTemplate)}
+	if !cfg.LeetEnabled() {
+		off := false
+		j.Leet = &off
+	}
 	if cfg.JudgeType == models.JudgeTypeScript {
 		return j, deref(cfg.JudgeScript)
 	}
@@ -47,7 +51,7 @@ func judgeYAML(cfg *models.JudgeConfig) (JudgeYAML, string) {
 func SameJudge(a, b *models.JudgeConfig) bool {
 	ja, sa := judgeYAML(a)
 	jb, sb := judgeYAML(b)
-	return ja == jb && sa == sb
+	return ja.Type == jb.Type && ja.FlagTemplate == jb.FlagTemplate && (ja.Leet == nil) == (jb.Leet == nil) && sa == sb
 }
 
 // BuildChallenge 把题库题目转换为题目目录，Files 的值为 file_id。uploads 用于取附件池条目缺省的文件名
