@@ -6,6 +6,8 @@ import (
 	"a1ctf/src/utils/general"
 	"a1ctf/src/utils/ristretto_tool"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -27,24 +29,43 @@ type CreateTeamFlagPayload struct {
 	TeamHash     string
 	TeamName     string
 	FlagType     models.FlagType
+	// NoLeet 关闭 leet 变换。用反向的字段，旧版本入队的任务解码后为 false，保持原来的行为
+	NoLeet bool
 	// PartTemplates 分段得分题目各分段的动态 flag 模板（分段 id -> 模板）
 	PartTemplates map[string]string
 }
 
-func NewTeamFlagCreateTask(flagTemplate string, teamID int64, gameID int64, challengeID int64, teamHash string, teamName string, flagType models.FlagType, partTemplates map[string]string) error {
-	payload, err := msgpack.Marshal(CreateTeamFlagPayload{FlagTemplate: flagTemplate, TeamID: teamID, GameID: gameID, ChallengeID: challengeID, TeamHash: teamHash, TeamName: teamName, FlagType: flagType, PartTemplates: partTemplates})
+func NewTeamFlagCreateTask(flagTemplate string, teamID int64, gameID int64, challengeID int64, teamHash string, teamName string, flagType models.FlagType, leet bool, partTemplates map[string]string) error {
+	payload, err := msgpack.Marshal(CreateTeamFlagPayload{FlagTemplate: flagTemplate, TeamID: teamID, GameID: gameID, ChallengeID: challengeID, TeamHash: teamHash, TeamName: teamName, FlagType: flagType, NoLeet: !leet, PartTemplates: partTemplates})
 	if err != nil {
 		return err
 	}
 
 	task := asynq.NewTask(TypeNewTeamFlag, payload)
-	// taskID 是为了防止重复创建任务
-	_, err = client.Enqueue(task, asynq.TaskID(fmt.Sprintf("teamFlag_create_%d_%d_%d", teamID, gameID, challengeID)),
+	// taskID 防止同一队伍重复创建任务
+	_, err = client.Enqueue(task, asynq.TaskID(teamFlagTaskID(flagTemplate, teamID, gameID, challengeID, leet, partTemplates)),
 		asynq.MaxRetry(100),
 		asynq.Timeout(10*time.Second),
 	)
 
 	return err
+}
+
+// teamFlagTaskID 任务 ID 带上 flag 配置（模板、分段模板、leet）的摘要。
+// 失败归档或还在重试的任务会一直占着自己的 ID，只用队伍和题目做 ID 时，管理员改好 flag 模板后新任务入不了队，
+// 队伍一直拿不到 flag；配置变了 ID 也跟着变，新任务按新配置生成
+func teamFlagTaskID(flagTemplate string, teamID, gameID, challengeID int64, leet bool, partTemplates map[string]string) string {
+	ids := make([]string, 0, len(partTemplates))
+	for id := range partTemplates {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\x00%t", flagTemplate, leet)
+	for _, id := range ids {
+		fmt.Fprintf(h, "\x00%s=%s", id, partTemplates[id])
+	}
+	return fmt.Sprintf("teamFlag_create_%d_%d_%d_%s", teamID, gameID, challengeID, hex.EncodeToString(h.Sum(nil))[:12])
 }
 
 // generateUniqueFlag 按模板生成一个本题内没有用过的 flag，生成后加入 used
@@ -56,7 +77,7 @@ func generateUniqueFlag(p *CreateTeamFlagPayload, template string, used map[stri
 			"challenge_id": fmt.Sprintf("%d", p.ChallengeID),
 			"team_hash":    p.TeamHash,
 			"team_name":    p.TeamName,
-		}, p.FlagType == models.FlagTypeDynamic)
+		}, p.FlagType == models.FlagTypeDynamic && !p.NoLeet)
 
 		if _, exists := used[flag]; exists {
 			continue

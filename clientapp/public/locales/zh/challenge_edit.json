@@ -184,11 +184,15 @@
             "error": "Flag最短需要6个字符",
             "label": "Flag类型",
             "placeholder": "请选择一个Flag类型",
-            "dynamic": "动态Flag (强制启用Leet)",
+            "dynamic": "动态Flag",
             "static": "静态Flag (无反作弊)",
             "description": "请务必正确选择 Flag 类型, 在动态 Flag 模式下平台回使用Leet为每只队伍生成不同但是看起来相似的 Flag, 请你不要使用过短的 Flag",
-            "info": "<span>Flag支持模板变量</span><span>[team_hash] 部分会被替换成队伍唯一标识符</span><span>[team_name] 部分会被替换成队伍名称</span><span>[game_id] 部分会被替换成比赛ID</span><span>[uuid] 部分会被替换成随机UUID</span><span>[random_string_??] 部分会被替换成随机字符串, 其中??表示字符串长度</span><span>如果你在题目设置中选择了动态Flag, 将会启用Leet进行反作弊</span><span>模板变量部分不会被Leet替换</span>",
+            "info": "<span>Flag支持模板变量</span><span>[team_hash] 部分会被替换成队伍唯一标识符</span><span>[team_name] 部分会被替换成队伍名称</span><span>[game_id] 部分会被替换成比赛ID</span><span>[uuid] 部分会被替换成随机UUID</span><span>[random_string_??] 部分会被替换成随机字符串, 其中??表示字符串长度</span><span>动态Flag默认启用Leet进行反作弊，可以在下方关闭</span><span>模板变量部分不会被Leet替换</span>",
             "pool": "动态Flag（附件池）",
+            "leet": {
+                "label": "Leet变换",
+                "description": "为每支队伍生成flag时对flag内容做Leet变换，用于反作弊。关闭后按模板原样生成，模板里必须包含[team_hash]、[team_name]、[uuid]或[random_string_N]。只影响之后新生成的flag"
+            },
             "in_game_type_description": "Flag类型和附件池属于题库题目，保存后会同步修改题库，所有使用这道题的比赛都会生效"
         }
     },

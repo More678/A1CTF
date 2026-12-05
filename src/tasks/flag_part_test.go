@@ -20,3 +20,22 @@ func TestFillPartFlags(t *testing.T) {
 		t.Fatalf("second fill changed=%v err=%v", changed, err)
 	}
 }
+
+// 同样的配置 ID 相同（防止重复入队）；模板、leet 或分段模板变化时 ID 不同（旧任务失败归档后，改好配置还能重新生成）
+func TestTeamFlagTaskID(t *testing.T) {
+	parts := map[string]string{"a": "flag{a}", "b": "flag{b}"}
+	base := teamFlagTaskID("flag{x}", 1, 2, 3, true, parts)
+	if base != teamFlagTaskID("flag{x}", 1, 2, 3, true, map[string]string{"b": "flag{b}", "a": "flag{a}"}) {
+		t.Fatal("same config should give the same id")
+	}
+	for name, id := range map[string]string{
+		"template": teamFlagTaskID("flag{y}", 1, 2, 3, true, parts),
+		"leet":     teamFlagTaskID("flag{x}", 1, 2, 3, false, parts),
+		"parts":    teamFlagTaskID("flag{x}", 1, 2, 3, true, map[string]string{"a": "flag{a}"}),
+		"team":     teamFlagTaskID("flag{x}", 9, 2, 3, true, parts),
+	} {
+		if id == base {
+			t.Errorf("%s change should change the id", name)
+		}
+	}
+}

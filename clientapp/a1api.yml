@@ -4505,6 +4505,9 @@ components:
       properties:
         flag_template:
           type: string
+        leet:
+          type: boolean
+          description: 动态Flag生成时是否做leet变换，不填视为开启
         judge_script:
           type: string
           nullable: true
@@ -4631,6 +4634,9 @@ components:
           type: string
         ctx:
           $ref: '#/components/schemas/JudgeScriptTestContext'
+        leet:
+          type: boolean
+          description: 生成示例分段flag时是否做leet变换，不填视为开启
       required:
         - script
         - ctx

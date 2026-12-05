@@ -522,6 +522,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
             }),
             judge_script: z.string().optional(),
             flag_template: z.string().optional(),
+            leet: z.boolean().optional(),
         }),
         allow_wan: z.boolean(),
         allow_dns: z.boolean(),
@@ -581,7 +582,8 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
             judge_config: {
                 judge_type: challengeInfo?.judge_config.judge_type,
                 judge_script: challengeInfo?.judge_config.judge_script || "",
-                flag_template: challengeInfo?.judge_config.flag_template
+                flag_template: challengeInfo?.judge_config.flag_template,
+                leet: challengeInfo?.judge_config.leet !== false,
             },
             flag_type: challengeInfo?.flag_type,
             container_config: challengeInfo?.container_config.map((e) => ({
@@ -632,6 +634,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
 
     const judgeType = useWatch({ control: form.control, name: "judge_config.judge_type" });
     const flagTemplate = useWatch({ control: form.control, name: "judge_config.flag_template" });
+    const leet = useWatch({ control: form.control, name: "judge_config.leet" });
 
     // 评测脚本声明了 FLAG_TYPE 时，Flag 类型由脚本决定
     const scriptFlag = useScriptFlagConfig(form);
@@ -822,7 +825,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                                     <SelectContent className="w-full flex">
                                         <SelectItem key="FlagTypeDynamic" value="FlagTypeDynamic">
                                             <div className="w-full flex gap-2 items-center h-[30px]">
-                                                <span className="text-[14px] font-bold">动态Flag (强制启用Leet)</span>
+                                                <span className="text-[14px] font-bold">动态Flag</span>
                                             </div>
                                         </SelectItem>
                                         <SelectItem key="FlagTypeStatic" value="FlagTypeStatic">
@@ -853,6 +856,7 @@ export function InlineChallengeEditForm({ challengeInfo, onSaved }: { challengeI
                                         value={field.value}
                                         onChange={field.onChange}
                                         flagTemplate={flagTemplate}
+                                        leet={leet}
                                         challengeId={challengeInfo?.challenge_id ?? undefined}
                                     />
                                 </FormControl>

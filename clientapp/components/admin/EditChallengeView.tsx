@@ -38,6 +38,7 @@ import { useNavigate } from "react-router";
 import { useRef, useState } from "react";
 import { UploadFileDialog } from "components/dialogs/UploadFileDialog";
 import { Switch } from "components/ui/switch";
+import { LeetSwitchField } from "components/admin/LeetSwitchField";
 import { useTheme } from "next-themes";
 import LazyThemedEditor from "components/modules/LazyThemedEditor";
 import { PoolFlagSection, refinePoolForm, useFlagTypeSwitch, usePoolAwareChallengeUpdate } from "components/admin/AttachmentPoolEditor";
@@ -585,6 +586,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
             }),
             judge_script: z.string().optional(),
             flag_template: z.string().optional(),
+            leet: z.boolean().optional(),
         }),
         allow_wan: z.boolean(),
         allow_dns: z.boolean(),
@@ -642,7 +644,8 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
             judge_config: {
                 judge_type: challenge_info.judge_config.judge_type,
                 judge_script: challenge_info.judge_config.judge_script || "",
-                flag_template: challenge_info.judge_config.flag_template
+                flag_template: challenge_info.judge_config.flag_template,
+                leet: challenge_info.judge_config.leet !== false,
             },
             flag_type: challenge_info.flag_type,
             slug: challenge_info.slug ?? "",
@@ -694,6 +697,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
 
     const judgeType = useWatch({ control: form.control, name: "judge_config.judge_type" });
     const flagTemplate = useWatch({ control: form.control, name: "judge_config.flag_template" });
+    const leet = useWatch({ control: form.control, name: "judge_config.leet" });
 
     const flagType = useWatch({ control: form.control, name: "flag_type" });
     // 评测脚本声明了 FLAG_TYPE / FLAG 时，Flag 类型和 Flag 由脚本决定
@@ -990,6 +994,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                         </FormItem>
                                     )}
                                 />}
+                                <LeetSwitchField control={form.control} />
                             </>
                         )}
 
@@ -1004,6 +1009,7 @@ export function EditChallengeView({ challenge_info, isCreate = false, onSaved }:
                                                 value={field.value}
                                                 onChange={field.onChange}
                                                 flagTemplate={flagTemplate}
+                                                leet={leet}
                                                 challengeId={challenge_info?.challenge_id ?? undefined}
                                             />
                                         </FormControl>

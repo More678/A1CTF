@@ -109,7 +109,7 @@ func UserGetGameChallenge(c *gin.Context) {
 
 		// 缓存不存在，或分段得分题目还缺少某些分段的动态 flag，添加到任务队列
 		if teamFlag, exists := allFlags[team.TeamID]; !exists || gameChallenge.JudgeConfig.MissingPartFlags(teamFlag) {
-			_ = tasks.NewTeamFlagCreateTask(*gameChallenge.JudgeConfig.FlagTemplate, team.TeamID, game.GameID, gameChallenge.ChallengeID, team.TeamHash, team.TeamName, gameChallenge.Challenge.FlagType, gameChallenge.JudgeConfig.PartFlagTemplates())
+			_ = tasks.NewTeamFlagCreateTask(*gameChallenge.JudgeConfig.FlagTemplate, team.TeamID, game.GameID, gameChallenge.ChallengeID, team.TeamHash, team.TeamName, gameChallenge.Challenge.FlagType, gameChallenge.JudgeConfig.LeetEnabled(), gameChallenge.JudgeConfig.PartFlagTemplates())
 		}
 	}
 

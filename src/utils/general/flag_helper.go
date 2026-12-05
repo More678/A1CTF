@@ -141,6 +141,21 @@ func TestFlagMaxLength(flag string) int64 {
 	return total
 }
 
+var (
+	teamVariablePattern = regexp.MustCompile(`\[(team_hash|team_name|uuid|random_string_\d+)\]`)
+	templateVarPattern  = regexp.MustCompile(`\[(team_hash|team_name|uuid|game_id|random_string_\d+)\]`)
+)
+
+// HasTeamVariable 模板里是否有每队取值不同的变量（[game_id] 各队相同，不算）
+func HasTeamVariable(template string) bool {
+	return teamVariablePattern.MatchString(template)
+}
+
+// HasTemplateVariable 模板里是否有任何模板变量
+func HasTemplateVariable(template string) bool {
+	return templateVarPattern.MatchString(template)
+}
+
 func ReplaceTemplateFlag(flag string, data map[string]string) string {
 	flag = strings.ReplaceAll(flag, "[team_hash]", data["team_hash"])
 	flag = strings.ReplaceAll(flag, "[team_name]", data["team_name"])

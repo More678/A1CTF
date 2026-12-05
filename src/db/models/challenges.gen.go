@@ -77,6 +77,8 @@ type JudgeConfig struct {
 	JudgeType    JudgeType `json:"judge_type"`
 	JudgeScript  *string   `json:"judge_script,omitempty"`
 	FlagTemplate *string   `json:"flag_template,omitempty"`
+	// Leet 动态 Flag 生成时是否对 flag 内容做 leet 变换，不填视为开启
+	Leet *bool `json:"leet,omitempty"`
 
 	// 以下字段在保存时从评测脚本的 PARTS / DECAY / BLOOD 常量读出，不由前端填写
 	Parts     []JudgePart `json:"parts,omitempty"`
@@ -99,6 +101,11 @@ const (
 	// PartModePart 每个分段单独计算衰减 / 血分
 	PartModePart = "part"
 )
+
+// LeetEnabled 生成动态 flag 时是否做 leet 变换，没有配置时开启
+func (e *JudgeConfig) LeetEnabled() bool {
+	return e == nil || e.Leet == nil || *e.Leet
+}
 
 // IsPartial 是否为分段得分题目
 func (e *JudgeConfig) IsPartial() bool {

@@ -371,3 +371,35 @@ func TestRootSkipsWrapperDir(t *testing.T) {
 		t.Fatalf("read: %+v %v", p, err)
 	}
 }
+
+// 关闭 leet 时导出 leet: false，读回后仍然关闭；开启时不写这个字段
+func TestLeetRoundTrip(t *testing.T) {
+	ch := sampleChallenge()
+	off := false
+	ch.JudgeConfig = &models.JudgeConfig{JudgeType: models.JudgeTypeDynamic, FlagTemplate: ptr("flag{[uuid]}"), Leet: &off}
+	zr := writeZip(t, &Pack{Challenges: []*Challenge{BuildChallenge(&ch)}}, "")
+	cfg := zipText(t, zr, "challenges/web/sql-injection/challenge.yaml")
+	if !strings.Contains(cfg, "  leet: false\n") {
+		t.Fatalf("challenge.yaml:\n%s", cfg)
+	}
+	fsys, err := Root(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Read(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, _ := readBack(t, fsys, p.Challenges[0])
+	if back.JudgeConfig.LeetEnabled() {
+		t.Fatal("leet should stay off")
+	}
+
+	on := sampleChallenge()
+	if strings.Contains(zipText(t, writeZip(t, &Pack{Challenges: []*Challenge{BuildChallenge(&on)}}, ""), "challenges/web/sql-injection/challenge.yaml"), "leet") {
+		t.Fatal("leet on should be omitted")
+	}
+	if SameJudge(ch.JudgeConfig, &models.JudgeConfig{JudgeType: models.JudgeTypeDynamic, FlagTemplate: ptr("flag{[uuid]}")}) {
+		t.Fatal("leet difference not detected")
+	}
+}

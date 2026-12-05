@@ -105,6 +105,7 @@ export function EditGameView({ game_info }: { game_info: AdminFullGameInfo }) {
                     judge_type: challenge.judge_config?.judge_type,
                     judge_script: challenge.judge_config?.judge_script || "",
                     flag_template: challenge.judge_config?.flag_template || "",
+                    leet: challenge.judge_config?.leet !== false,
                 }
             }))
         }

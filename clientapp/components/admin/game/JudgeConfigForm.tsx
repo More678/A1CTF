@@ -23,6 +23,7 @@ import ChallengeScoreGraph from 'components/modules/ChallengeScoreGraph';
 import { LibrarySyncBar } from './LibrarySyncBar';
 import { PoolFlagSection, useFlagTypeSwitch } from 'components/admin/AttachmentPoolEditor';
 import { DisabledHint } from 'components/admin/DisabledHint';
+import { LeetSwitchField } from 'components/admin/LeetSwitchField';
 
 interface JudgeConfigFormProps {
     /** react-hook-form control 对象 */
@@ -43,9 +44,9 @@ export function JudgeConfigForm({ control, form, gameId }: JudgeConfigFormProps)
     const { t: tEdit } = useTranslation('challenge_edit');
 
     // 根据评测类型动态渲染 flag / script 输入框；flag_type 和附件池属于题库题目，保存时写回题库
-    const [judgeType, flagTemplate, challengeId, flagType] = useWatch({
+    const [judgeType, flagTemplate, challengeId, flagType, leet] = useWatch({
         control,
-        name: [`judge_config.judge_type`, `judge_config.flag_template`, `challenge_id`, `flag_type`],
+        name: [`judge_config.judge_type`, `judge_config.flag_template`, `challenge_id`, `flag_type`, `judge_config.leet`],
     });
 
     // 评测脚本声明了 FLAG_TYPE / FLAG 时，Flag 类型和 flag 模板由脚本决定
@@ -177,13 +178,14 @@ export function JudgeConfigForm({ control, form, gameId }: JudgeConfigFormProps)
                                 <span>[game_id] 部分会被替换成比赛ID</span>
                                 <span>[uuid] 部分会被替换成随机UUID</span>
                                 <span>[random_string_??] 部分会被替换成随机字符串, 其中??表示字符串长度</span>
-                                <span>如果你在题目设置中选择了动态Flag, 将会启用Leet进行反作弊</span>
+                                <span>动态Flag默认启用Leet进行反作弊，可以在下方关闭</span>
                                 <span>模板变量部分不会被Leet替换</span>
                             </div>
                         </FormItem>
                     )}
                 />
             )}
+            <LeetSwitchField control={control} />
 
             {judgeType === 'SCRIPT' && (
                 <FormField
@@ -196,6 +198,7 @@ export function JudgeConfigForm({ control, form, gameId }: JudgeConfigFormProps)
                                     value={field.value}
                                     onChange={field.onChange}
                                     flagTemplate={flagTemplate}
+                                    leet={leet}
                                     challengeId={challengeId}
                                 />
                             </FormControl>

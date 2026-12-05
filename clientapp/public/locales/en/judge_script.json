@@ -88,7 +88,7 @@
             "[game_id] is replaced with the game ID",
             "[uuid] is replaced with a random UUID",
             "[random_string_??] is replaced with a random string, where ?? is its length",
-            "Dynamic-flag challenges generate each team's flag from the template with Leet enabled (template variables are not leeted); read it in the script via ctx.team_flag and ctx.part_flags",
+            "Dynamic-flag challenges generate each team's flag from the template with Leet enabled by default (template variables are not leeted; it can be turned off in the judge settings); read it in the script via ctx.team_flag and ctx.part_flags",
             "For other strings, utils.render_flag(s) replaces [team_hash], [team_name] and [game_id]; random variables only work in FLAG and PARTS"
         ]
     }

@@ -184,11 +184,15 @@
             "error": "Flag must be at least 6 characters long",
             "label": "Flag Type",
             "placeholder": "Please select a flag type",
-            "dynamic": "Dynamic Flag (Leet enabled)",
+            "dynamic": "Dynamic Flag",
             "static": "Static Flag (No Anti-Cheat)",
             "description": "Please make sure to choose the correct flag type. In dynamic flag mode, the platform will use Leet to generate different but similar flags for each team. Avoid using overly short flags.",
-            "info": "<span>Flags support template variables</span><span>[team_hash] will be replaced with the team's unique identifier</span><span>[team_name] will be replaced with the team name</span><span>[game_id] will be replaced with the competition ID</span><span>[uuid] will be replaced with a random UUID</span><span>[random_string_??] will be replaced with a random string, where ?? indicates the length</span><span>If you choose Dynamic Flag in the challenge settings, Leet anti-cheat will be enabled</span><span>Template variable parts will not be replaced by Leet</span>",
+            "info": "<span>Flags support template variables</span><span>[team_hash] will be replaced with the team's unique identifier</span><span>[team_name] will be replaced with the team name</span><span>[game_id] will be replaced with the competition ID</span><span>[uuid] will be replaced with a random UUID</span><span>[random_string_??] will be replaced with a random string, where ?? indicates the length</span><span>Dynamic flags use Leet anti-cheat by default, you can turn it off below</span><span>Template variable parts will not be replaced by Leet</span>",
             "pool": "Dynamic Flag (Attachment Pool)",
+            "leet": {
+                "label": "Leet transform",
+                "description": "Apply Leet to the flag content when generating each team's flag, for anti-cheat. When off, flags are generated from the template as is, and the template must contain [team_hash], [team_name], [uuid] or [random_string_N]. Only affects flags generated afterwards"
+            },
             "in_game_type_description": "The flag type and attachment pool belong to the library challenge. Saving updates the library, affecting every game that uses this challenge."
         }
     },

@@ -49,6 +49,8 @@ interface JudgeScriptEditorProps {
     onChange: (value: string) => void;
     /** 测试运行时预填的 flag 模板 */
     flagTemplate?: string;
+    /** 动态Flag的leet开关，测试时生成示例分段flag用 */
+    leet?: boolean;
     gameId?: number;
     challengeId?: number;
 }
@@ -110,7 +112,7 @@ export function useScriptFlagConfig(form: any, syncFlagType = true): ScriptFlagC
  * 评测脚本编辑器：预设模板、代码编辑和测试运行。
  * 需要放在 FormField / FormItem 内使用（内部用到了 FormLabel / FormMessage）。
  */
-export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, challengeId }: JudgeScriptEditorProps) {
+export function JudgeScriptEditor({ value, onChange, flagTemplate, leet, gameId, challengeId }: JudgeScriptEditorProps) {
     const { t, i18n } = useTranslation('judge_script');
 
     // Monaco 编辑器是非受控的，插入模板后通过换 key 重新挂载来刷新内容
@@ -181,7 +183,7 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
         };
 
         setTesting(true);
-        api.admin.testJudgeScript({ script: value, ctx })
+        api.admin.testJudgeScript({ script: value, ctx, leet: leet !== false })
             .then((res) => {
                 setTestResult(res.data.data);
                 setPartFlags(res.data.data.part_flags ?? {});

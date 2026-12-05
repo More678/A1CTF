@@ -690,3 +690,11 @@ other = "题目标识只能包含小写字母、数字和连字符，不能以�
 [ChallengeSlugExists]
 description = "题目标识已被其他题目使用"
 other = "题目标识已被其他题目使用"
+
+[StaticFlagHasVariable]
+description = "静态Flag按原文比对，模板变量不会被替换。需要每队不同的flag请改用动态Flag"
+other = "静态Flag按原文比对，模板变量不会被替换。需要每队不同的flag请改用动态Flag"
+
+[NoLeetNeedsTeamVariable]
+description = "关闭leet时，flag模板里必须包含[team_hash]、[team_name]、[uuid]或[random_string_N]，否则各队flag相同"
+other = "关闭leet时，flag模板里必须包含[team_hash]、[team_name]、[uuid]或[random_string_N]，否则各队flag相同"
