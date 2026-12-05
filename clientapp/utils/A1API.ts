@@ -3160,6 +3160,10 @@ export class Api<
      */
     getAttachmentPoolAssignments: (
       challengeId: number,
+      query?: {
+        /** Only list assignments of this game */
+        game_id?: number;
+      },
       params: RequestParams = {},
     ) =>
       this.request<
@@ -3171,6 +3175,7 @@ export class Api<
       >({
         path: `/api/admin/challenge/${challengeId}/pool/assignments`,
         method: "GET",
+        query: query,
         format: "json",
         ...params,
       }),

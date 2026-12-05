@@ -5,6 +5,7 @@ import (
 	dbtool "a1ctf/src/utils/db_tool"
 	judgescript "a1ctf/src/utils/judge_script"
 	"context"
+	"errors"
 	"fmt"
 
 	"a1ctf/src/utils/zaphelper"
@@ -12,6 +13,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/vmihailenco/msgpack/v5"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	k8stool "a1ctf/src/utils/k8s_tool"
 )
@@ -57,10 +59,42 @@ func NewContainerFailedTask(data models.Container, podStatus k8stool.PodStatusDe
 	return err
 }
 
+// StaticContainerFlag 静态Flag题目的flag：比赛题目评测配置中的flag模板
+func StaticContainerFlag(inGameID int64) (string, error) {
+	var gc models.GameChallenge
+	if err := dbtool.DB().Select("judge_config").Where("ingame_id = ?", inGameID).First(&gc).Error; err != nil {
+		return "", err
+	}
+	if gc.JudgeConfig == nil || gc.JudgeConfig.FlagTemplate == nil {
+		return "", nil
+	}
+	return *gc.JudgeConfig.FlagTemplate, nil
+}
+
+// containerByID 按 container_id 更新容器。不用 Model(&task)：任务里带着 TeamFlag、Challenge 等关联对象，
+// GORM 更新时会尝试一并保存它们
+func containerByID(containerID string) *gorm.DB {
+	return dbtool.DB().Model(&models.Container{}).Where("container_id = ?", containerID)
+}
+
 func HandleContainerStartTask(ctx context.Context, t *asynq.Task) error {
 	var task models.Container
 	if err := msgpack.Unmarshal(t.Payload(), &task); err != nil {
 		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
+	}
+
+	// 静态Flag的容器没有队伍flag，使用比赛题目当前的静态flag（定时任务重启容器时也走这里）。
+	// 不要写回 task.TeamFlag：没有 flag_id 的关联对象会在下面更新容器状态时被 GORM 当成新记录插入 team_flags，
+	// 外键不成立导致更新失败，任务一直重试
+	flagContent := task.TeamFlag.FlagContent
+	partFlags := task.TeamFlag.PartFlags
+	if task.FlagID == nil {
+		flag, err := StaticContainerFlag(task.InGameID)
+		if err != nil {
+			zaphelper.Logger.Warn("load static flag for container failed", zap.Error(err), zap.Int64("ingame_id", task.InGameID))
+		}
+		flagContent = flag
+		partFlags = nil
 	}
 
 	// 自定义环境变量支持和 flag 模板相同的模板变量，队伍名称从数据库读取
@@ -82,13 +116,17 @@ func HandleContainerStartTask(ctx context.Context, t *asynq.Task) error {
 			"team_hash": task.TeamHash,
 			"ingame_id": fmt.Sprintf("%d", task.InGameID),
 		},
-		Flag:         task.TeamFlag.FlagContent,
-		ExtraFlagEnv: judgescript.PartFlagEnv(task.TeamFlag.PartFlags),
+		Flag:         flagContent,
+		ExtraFlagEnv: judgescript.PartFlagEnv(partFlags),
 		AllowWAN:     task.Challenge.AllowWAN,
 		AllowDNS:     task.Challenge.AllowDNS,
 	}
 
 	err := k8stool.CreatePod(&podInfo)
+	if errors.Is(err, k8stool.ErrPodTerminating) {
+		// 旧 Pod 删除完之后再建，不要把容器标记为关闭
+		return err
+	}
 	if err != nil {
 		// 记录容器创建失败日志
 		LogContainerOperation(nil, nil, models.ActionContainerStarting, task.ContainerID, map[string]interface{}{
@@ -103,11 +141,11 @@ func HandleContainerStartTask(ctx context.Context, t *asynq.Task) error {
 		}, err)
 		zaphelper.Logger.Error("CreatePod", zap.Error(err), zap.Any("task", task))
 		// 强制关闭
-		dbtool.DB().Model(&task).Update("container_status", models.ContainerStopping)
+		containerByID(task.ContainerID).Update("container_status", models.ContainerStopping)
 		return fmt.Errorf("CreatePod %+v error: %v", task, err)
 	} else {
 		task.ContainerStatus = models.ContainerStarting
-		if err := dbtool.DB().Model(&task).Update("container_status", task.ContainerStatus).Error; err != nil {
+		if err := containerByID(task.ContainerID).Update("container_status", task.ContainerStatus).Error; err != nil {
 			LogContainerOperation(nil, nil, models.ActionContainerStarting, task.ContainerID, map[string]interface{}{
 				"game_id":               task.GameID,
 				"team_id":               task.TeamID,
@@ -167,7 +205,7 @@ func HandleContainerStopTask(ctx context.Context, t *asynq.Task) error {
 		}, err)
 		return fmt.Errorf("DeletePod %+v error: %v", task, err)
 	} else {
-		if err := dbtool.DB().Model(&task).Updates(map[string]interface{}{
+		if err := containerByID(task.ContainerID).Updates(map[string]interface{}{
 			"container_status": models.ContainerStopped,
 		}).Error; err != nil {
 			LogContainerOperation(nil, nil, models.ActionContainerStopping, task.ContainerID, map[string]interface{}{
@@ -243,7 +281,7 @@ func HandleContainerFailedTask(ctx context.Context, t *asynq.Task) error {
 		}, err)
 		return fmt.Errorf("DeletePod %+v error: %v", task, err)
 	} else {
-		if err := dbtool.DB().Model(&task).Updates(map[string]interface{}{
+		if err := containerByID(task.ContainerID).Updates(map[string]interface{}{
 			"container_status": models.ContainerError,
 		}).Error; err != nil {
 			LogContainerOperation(nil, nil, models.ActionContainerFailed, task.ContainerID, map[string]interface{}{

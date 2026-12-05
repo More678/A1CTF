@@ -73,8 +73,14 @@ func UserCreateGameContainer(c *gin.Context) {
 		return
 	}
 
+	// 静态Flag各队相同，不生成队伍flag，容器启动时直接使用题目的静态flag
 	var flag models.TeamFlag
-	if err := dbtool.DB().Where("game_id = ? AND team_id = ? AND challenge_id = ?", game.GameID, team.TeamID, gameChallenge.Challenge.ChallengeID).First(&flag).Error; err != nil {
+	var flagID *int64
+	if gameChallenge.Challenge.FlagType == models.FlagTypeStatic {
+		if gameChallenge.JudgeConfig != nil && gameChallenge.JudgeConfig.FlagTemplate != nil {
+			flag.FlagContent = *gameChallenge.JudgeConfig.FlagTemplate
+		}
+	} else if err := dbtool.DB().Where("game_id = ? AND team_id = ? AND challenge_id = ?", game.GameID, team.TeamID, gameChallenge.Challenge.ChallengeID).First(&flag).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusForbidden, webmodels.ErrorMessage{
 				Code:    403,
@@ -90,9 +96,13 @@ func UserCreateGameContainer(c *gin.Context) {
 		}
 	}
 
+	if flag.FlagID != 0 {
+		flagID = &flag.FlagID
+	}
+
 	// 分段得分题目的分段 flag 还没生成完时先补齐，避免容器拿不到 A1CTF_FLAG_<ID>
-	if gameChallenge.JudgeConfig.MissingPartFlags(&flag) {
-		if gameChallenge.JudgeConfig.FlagTemplate != nil {
+	if flagID != nil && gameChallenge.JudgeConfig.MissingPartFlags(&flag) {
+		if gameChallenge.JudgeConfig != nil && gameChallenge.JudgeConfig.FlagTemplate != nil {
 			_ = tasks.NewTeamFlagCreateTask(*gameChallenge.JudgeConfig.FlagTemplate, team.TeamID, game.GameID, gameChallenge.ChallengeID, team.TeamHash, team.TeamName, gameChallenge.Challenge.FlagType, gameChallenge.JudgeConfig.PartFlagTemplates())
 		}
 		c.JSON(http.StatusForbidden, webmodels.ErrorMessage{
@@ -109,7 +119,7 @@ func UserCreateGameContainer(c *gin.Context) {
 	newContainer := models.Container{
 		ContainerID:          uuid.NewString(),
 		GameID:               game.GameID,
-		FlagID:               flag.FlagID,
+		FlagID:               flagID,
 		TeamID:               team.TeamID,
 		ChallengeID:          *gameChallenge.Challenge.ChallengeID,
 		InGameID:             gameChallenge.IngameID,
@@ -164,7 +174,10 @@ func UserCreateGameContainer(c *gin.Context) {
 
 	// k8s 开启 pod 需要 Challenge的AllowWAN/AllowDNS 和 TeamFlag的FlagContent 的信息
 	newContainer.Challenge = gameChallenge.Challenge
-	newContainer.TeamFlag = flag
+	// 静态Flag没有队伍flag记录，启动任务会自己读取题目的静态flag
+	if flagID != nil {
+		newContainer.TeamFlag = flag
+	}
 
 	// 异步开启k8s的pod任务
 	tasks.NewContainerStartTask(newContainer)
@@ -177,7 +190,7 @@ func UserCreateGameContainer(c *gin.Context) {
 		"challenge_id":   gameChallenge.ChallengeID,
 		"challenge_name": gameChallenge.Challenge.Name,
 		"expire_time":    newContainer.ExpireTime,
-		"flag":           newContainer.TeamFlag.FlagContent,
+		"flag":           flag.FlagContent,
 	})
 
 	c.JSON(http.StatusOK, gin.H{

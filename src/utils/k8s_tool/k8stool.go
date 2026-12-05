@@ -16,6 +16,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -223,6 +224,12 @@ func buildContainerEnv(custom []corev1.EnvVar, flag string, extraFlagEnv [][2]st
 	return env
 }
 
+// ErrPodTerminating 同名的旧 Pod 还在删除中，稍后重试
+var ErrPodTerminating = errors.New("pod with the same name is still terminating")
+
+// CreatePod 创建 Pod 和对应的 Service、NetworkPolicy。
+// 同名 Pod 已经存在（同一个容器的启动任务被重复执行）时视为已经创建，直接返回 nil；
+// 同名 Pod 正在删除（刚关闭又重新启动）时返回 ErrPodTerminating
 func CreatePod(podInfo *PodInfo) error {
 	clientset, err := GetClient()
 	if err != nil {
@@ -313,6 +320,16 @@ func CreatePod(podInfo *PodInfo) error {
 
 	// 创建 Pod
 	_, err = clientset.CoreV1().Pods(namespace).Create(context.Background(), pod, metav1.CreateOptions{})
+	if apierrors.IsAlreadyExists(err) {
+		existing, getErr := clientset.CoreV1().Pods(namespace).Get(context.Background(), podInfo.Name, metav1.GetOptions{})
+		if getErr != nil {
+			return fmt.Errorf("error creating pod: %v (get existing pod: %v)", err, getErr)
+		}
+		if existing.DeletionTimestamp != nil {
+			return fmt.Errorf("error creating pod %s: %w", podInfo.Name, ErrPodTerminating)
+		}
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("error creating pod: %v", err)
 	}

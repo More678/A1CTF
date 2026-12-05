@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useFieldArray, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify/unstyled";
-import { Download, FileArchive, Files, ListChecks, ListX, PlusCircle, RefreshCcw, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, CopyIcon, Download, FileArchive, Files, ListChecks, ListX, PlusCircle, RefreshCcw, Search, Trash2 } from "lucide-react";
+import copy from "copy-to-clipboard";
 
 import { Button } from "components/ui/button";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "components/ui/form";
@@ -10,6 +11,8 @@ import { Input } from "components/ui/input";
 import { Badge } from "components/ui/badge";
 import { Checkbox } from "components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "components/ui/table";
 import { ConfirmDialog, DialogOption } from "components/dialogs/ConfirmDialog";
 import * as z from "zod";
@@ -36,12 +39,14 @@ interface AttachmentPoolEditorProps {
     index: number;
     /** 已保存的题目才有，用于重新分配和查看分配 */
     challengeId?: number;
+    /** 在比赛里编辑时传入，查看分配只看这场比赛 */
+    gameId?: number;
 }
 
 /**
  * 动态Flag（附件池）的条目编辑器：导入 zip / 多个文件、编辑每个条目的 flag、重新分配、查看各队伍的分配。
  */
-export function AttachmentPoolEditor({ control, form, index, challengeId }: AttachmentPoolEditorProps) {
+export function AttachmentPoolEditor({ control, form, index, challengeId, gameId }: AttachmentPoolEditorProps) {
     const { t } = useTranslation("challenge_edit");
     const name = `attachments.${index}.pool`;
 
@@ -157,7 +162,7 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
 
     const showAssignments = () => {
         if (!challengeId) return;
-        api.admin.getAttachmentPoolAssignments(challengeId).then((res) => {
+        api.admin.getAttachmentPoolAssignments(challengeId, gameId ? { game_id: gameId } : undefined).then((res) => {
             setAssignments(res.data.data);
         });
     };
@@ -252,9 +257,10 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
                                     <TableCell className="max-w-0">
                                         {entries[i]?.file_name ? (
                                             // 导入的条目：显示原始文件名，文件ID放在下面
-                                            <div className="flex flex-col min-w-0">
-                                                <span className="truncate text-sm font-medium" title={entries[i].file_name}>{entries[i].file_name}</span>
-                                                <span className="truncate font-mono text-[11px] text-muted-foreground" title={entries[i].file_id}>{entries[i].file_id}</span>
+                                            // 和右侧 flag 输入框同高（h-9）
+                                            <div className="flex h-9 flex-col justify-center min-w-0">
+                                                <span className="truncate text-sm leading-5 font-medium" title={entries[i].file_name}>{entries[i].file_name}</span>
+                                                <span className="truncate font-mono text-[11px] leading-4 text-muted-foreground" title={entries[i].file_id}>{entries[i].file_id}</span>
                                             </div>
                                         ) : (
                                             // 手动添加或记录原文件名之前导入的条目：可编辑文件ID
@@ -268,7 +274,7 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
                                         )}
                                     </TableCell>
                                     <TableCell>
-                                        <Input {...form.register(`${name}.${i}.flag`)} className="font-mono text-xs" />
+                                        <Input {...form.register(`${name}.${i}.flag`)} />
                                     </TableCell>
                                     <TableCell className="whitespace-nowrap">
                                         <Button type="button" size="icon" variant="ghost" disabled={!entries[i]?.file_id}
@@ -289,34 +295,144 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
                 </div>
             )}
 
-            <Dialog open={assignments !== null} onOpenChange={(open) => { if (!open) setAssignments(null); }}>
-                <DialogContent className="sm:max-w-[900px] select-none">
-                    <DialogHeader>
-                        <DialogTitle>{t("attachment.pool.assignments")}</DialogTitle>
-                    </DialogHeader>
-                    {assignments && assignments.length > 0 ? (
+            <AssignmentsDialog assignments={assignments} showGame={!gameId} onClose={() => setAssignments(null)} />
+        </div>
+    );
+}
+
+/**
+ * 查看分配弹窗：按队伍名称搜索，按附件编号筛选和排序，分页显示；在题库里查看时可以按比赛筛选。
+ * 队伍名称和 flag 过长时截断，鼠标悬停显示完整内容；flag 可以选中复制，也可以点按钮复制。
+ */
+function AssignmentsDialog({ assignments, showGame, onClose }: {
+    assignments: AttachmentPoolAssignment[] | null;
+    showGame: boolean;
+    onClose: () => void;
+}) {
+    const { t } = useTranslation("challenge_edit");
+    const [keyword, setKeyword] = useState("");
+    const [entry, setEntry] = useState("");
+    const [game, setGame] = useState("all");
+    const [sort, setSort] = useState<"none" | "asc" | "desc">("none");
+    const [pageSize, setPageSize] = useState(50);
+    const [page, setPage] = useState(0);
+
+    const games = useMemo(() => {
+        const seen = new Map<number, string>();
+        (assignments ?? []).forEach((a) => seen.set(a.game_id, a.game_name));
+        return Array.from(seen, ([id, name]) => ({ id, name }));
+    }, [assignments]);
+
+    const rows = useMemo(() => {
+        const q = keyword.trim().toLowerCase();
+        const no = entry.trim();
+        const list = (assignments ?? []).filter((a) => {
+            if (showGame && game !== "all" && String(a.game_id) !== game) return false;
+            if (no && (a.entry_index < 0 || String(a.entry_index + 1) !== no)) return false;
+            return !q || a.team_name.toLowerCase().includes(q);
+        });
+        if (sort !== "none") {
+            // 条目已删除的（entry_index 为 -1）不论升降序都排在最后
+            list.sort((a, b) => {
+                const removed = Number(a.entry_index < 0) - Number(b.entry_index < 0);
+                if (removed !== 0 || a.entry_index < 0) return removed;
+                return sort === "asc" ? a.entry_index - b.entry_index : b.entry_index - a.entry_index;
+            });
+        }
+        return list;
+    }, [assignments, keyword, entry, game, sort, showGame]);
+
+    const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+    const curPage = Math.min(page, pageCount - 1);
+    const pageRows = rows.slice(curPage * pageSize, (curPage + 1) * pageSize);
+
+    // 筛选条件变化时回到第一页
+    const filterSetter = <T,>(set: (v: T) => void) => (v: T) => {
+        set(v);
+        setPage(0);
+    };
+
+    const close = () => {
+        setKeyword("");
+        setEntry("");
+        setGame("all");
+        setSort("none");
+        setPage(0);
+        onClose();
+    };
+
+    const SortIcon = sort === "asc" ? ArrowUp : sort === "desc" ? ArrowDown : ArrowUpDown;
+
+    return (
+        <Dialog open={assignments !== null} onOpenChange={(open) => { if (!open) close(); }}>
+            <DialogContent className="sm:max-w-[960px]">
+                <DialogHeader>
+                    <DialogTitle>{t("attachment.pool.assignments")}</DialogTitle>
+                </DialogHeader>
+                {assignments && assignments.length > 0 ? (
+                    <>
+                        <div className="flex flex-wrap gap-2">
+                            <div className="relative min-w-[200px] flex-1">
+                                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                <Input value={keyword} onChange={(e) => filterSetter(setKeyword)(e.target.value)} className="pl-9"
+                                    placeholder={t("attachment.pool.search_placeholder")} />
+                            </div>
+                            <Input value={entry} onChange={(e) => filterSetter(setEntry)(e.target.value.replace(/\D/g, ""))} inputMode="numeric"
+                                className="w-[140px]" placeholder={t("attachment.pool.entry_filter")} />
+                            {showGame && games.length > 1 && (
+                                <Select value={game} onValueChange={filterSetter(setGame)}>
+                                    <SelectTrigger className="w-[200px]">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">{t("attachment.pool.all_games")}</SelectItem>
+                                        {games.map((g) => (
+                                            <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        </div>
                         <div className="max-h-[60vh] overflow-auto">
-                            <Table>
+                            <Table className="table-fixed">
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead>{t("attachment.pool.game")}</TableHead>
-                                        <TableHead>{t("attachment.pool.team")}</TableHead>
-                                        <TableHead>#</TableHead>
-                                        <TableHead>Flag</TableHead>
-                                        <TableHead>{t("attachment.pool.status")}</TableHead>
+                                        {showGame && <TableHead className="w-[160px]">{t("attachment.pool.game")}</TableHead>}
+                                        <TableHead className="w-[260px]">{t("attachment.pool.team")}</TableHead>
+                                        <TableHead className="w-[120px]">
+                                            <button type="button" className="flex items-center gap-1 hover:text-foreground"
+                                                onClick={() => setSort(sort === "none" ? "asc" : sort === "asc" ? "desc" : "none")}>
+                                                {t("attachment.pool.entry")}
+                                                <SortIcon className="h-3.5 w-3.5" />
+                                            </button>
+                                        </TableHead>
+                                        <TableHead className="w-[240px]">Flag</TableHead>
+                                        <TableHead className="w-[90px]">{t("attachment.pool.status")}</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {assignments.map((a) => (
+                                    {pageRows.map((a) => (
                                         <TableRow key={`${a.game_id}-${a.team_id}`}>
-                                            <TableCell>{a.game_name}</TableCell>
-                                            <TableCell>{a.team_name}</TableCell>
+                                            {showGame && <TableCell><TruncatedText text={a.game_name} /></TableCell>}
+                                            <TableCell><TruncatedText text={a.team_name} /></TableCell>
                                             <TableCell>
                                                 {a.entry_index >= 0
                                                     ? a.entry_index + 1
                                                     : <Badge variant="destructive">{t("attachment.pool.entry_removed")}</Badge>}
                                             </TableCell>
-                                            <TableCell className="font-mono text-xs">{a.flag}</TableCell>
+                                            <TableCell>
+                                                <div className="flex items-center gap-1 min-w-0">
+                                                    <TruncatedText text={a.flag} className="select-text" />
+                                                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0"
+                                                        title={t("attachment.pool.copy_flag")}
+                                                        onClick={() => {
+                                                            copy(a.flag);
+                                                            toast.success(t("attachment.pool.copied"));
+                                                        }}>
+                                                        <CopyIcon className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </div>
+                                            </TableCell>
                                             <TableCell>
                                                 {a.solved ? <Badge>{t("attachment.pool.solved")}</Badge> : <Badge variant="secondary">{t("attachment.pool.unsolved")}</Badge>}
                                             </TableCell>
@@ -324,13 +440,50 @@ export function AttachmentPoolEditor({ control, form, index, challengeId }: Atta
                                     ))}
                                 </TableBody>
                             </Table>
+                            {rows.length === 0 && (
+                                <div className="py-6 text-center text-sm text-muted-foreground">{t("attachment.pool.no_match")}</div>
+                            )}
                         </div>
-                    ) : (
-                        <span className="text-sm text-muted-foreground">{t("attachment.pool.no_assignments")}</span>
-                    )}
-                </DialogContent>
-            </Dialog>
-        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm text-muted-foreground">
+                                {t("attachment.pool.page", { count: rows.length, cur: curPage + 1, total: pageCount })}
+                            </span>
+                            <div className="flex-1" />
+                            <Select value={String(pageSize)} onValueChange={(v) => filterSetter(setPageSize)(Number(v))}>
+                                <SelectTrigger className="h-8 w-[120px]">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {[20, 50, 100, 200].map((n) => (
+                                        <SelectItem key={n} value={String(n)}>{t("attachment.pool.page_size", { count: n })}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Button type="button" variant="outline" size="sm" disabled={curPage === 0} onClick={() => setPage(curPage - 1)}>
+                                <ChevronLeft />
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" disabled={curPage >= pageCount - 1} onClick={() => setPage(curPage + 1)}>
+                                <ChevronRight />
+                            </Button>
+                        </div>
+                    </>
+                ) : (
+                    <span className="text-sm text-muted-foreground">{t("attachment.pool.no_assignments")}</span>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** 单行显示，超出宽度截断，鼠标悬停显示完整内容 */
+function TruncatedText({ text, className }: { text: string; className?: string }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <span className={`block min-w-0 truncate ${className ?? ""}`}>{text}</span>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-[480px] break-all">{text}</TooltipContent>
+        </Tooltip>
     );
 }
 
@@ -435,7 +588,7 @@ export function useFlagTypeSwitch(form: any) {
  * Flag 类型为动态Flag（附件池）时显示在判题区的附件池配置：选手看到的附件名和附件池条目。
  * 数据仍保存在 attachments 里的附件池附件中。
  */
-export function PoolFlagSection({ control, form, challengeId }: { control: any; form: any; challengeId?: number }) {
+export function PoolFlagSection({ control, form, challengeId, gameId }: { control: any; form: any; challengeId?: number; gameId?: number }) {
     const { t } = useTranslation("challenge_edit");
     const attachments: PoolFormAttachment[] = useWatch({ control, name: "attachments" }) ?? [];
     const index = poolAttachmentIndex(attachments);
@@ -463,7 +616,7 @@ export function PoolFlagSection({ control, form, challengeId }: { control: any; 
                     </FormItem>
                 )}
             />
-            <AttachmentPoolEditor control={control} form={form} index={index} challengeId={challengeId} />
+            <AttachmentPoolEditor control={control} form={form} index={index} challengeId={challengeId} gameId={gameId} />
         </div>
     );
 }
