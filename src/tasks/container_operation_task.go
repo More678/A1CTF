@@ -57,10 +57,31 @@ func NewContainerFailedTask(data models.Container, podStatus k8stool.PodStatusDe
 	return err
 }
 
+// StaticContainerFlag 静态Flag题目的flag：比赛题目评测配置中的flag模板
+func StaticContainerFlag(inGameID int64) (string, error) {
+	var gc models.GameChallenge
+	if err := dbtool.DB().Select("judge_config").Where("ingame_id = ?", inGameID).First(&gc).Error; err != nil {
+		return "", err
+	}
+	if gc.JudgeConfig == nil || gc.JudgeConfig.FlagTemplate == nil {
+		return "", nil
+	}
+	return *gc.JudgeConfig.FlagTemplate, nil
+}
+
 func HandleContainerStartTask(ctx context.Context, t *asynq.Task) error {
 	var task models.Container
 	if err := msgpack.Unmarshal(t.Payload(), &task); err != nil {
 		return fmt.Errorf("json.Unmarshal failed: %v: %w", err, asynq.SkipRetry)
+	}
+
+	// 静态Flag的容器没有队伍flag，使用比赛题目当前的静态flag（定时任务重启容器时也走这里）
+	if task.FlagID == nil {
+		flag, err := StaticContainerFlag(task.InGameID)
+		if err != nil {
+			zaphelper.Logger.Warn("load static flag for container failed", zap.Error(err), zap.Int64("ingame_id", task.InGameID))
+		}
+		task.TeamFlag = models.TeamFlag{FlagContent: flag}
 	}
 
 	// 自定义环境变量支持和 flag 模板相同的模板变量，队伍名称从数据库读取

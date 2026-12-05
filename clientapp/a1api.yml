@@ -708,6 +708,12 @@ paths:
           required: true
           schema:
             type: integer
+        - name: game_id
+          in: query
+          required: false
+          description: Only list assignments of this game
+          schema:
+            type: integer
       responses:
         '200':
           description: Assignments

@@ -144,7 +144,7 @@ func AdminReassignAttachmentPool(c *gin.Context) {
 	})
 }
 
-// AdminGetAttachmentPoolAssignments 查看每个队伍分配到的附件池条目（所有比赛）
+// AdminGetAttachmentPoolAssignments 查看每个队伍分配到的附件池条目；带 game_id 时只看这场比赛，否则看所有比赛
 func AdminGetAttachmentPoolAssignments(c *gin.Context) {
 	challengeID, ok := parseChallengeIDParam(c)
 	if !ok {
@@ -163,13 +163,28 @@ func AdminGetAttachmentPoolAssignments(c *gin.Context) {
 		FlagContent string
 		Solved      bool
 	}
+	var gameID int64
+	if v := c.Query("game_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"code":    400,
+				"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "InvalidRequestPayload"}),
+			})
+			return
+		}
+		gameID = id
+	}
+	query := dbtool.DB().Model(&models.TeamFlag{}).Where("team_flags.challenge_id = ?", challengeID)
+	if gameID != 0 {
+		query = query.Where("team_flags.game_id = ?", gameID)
+	}
 	var rows []row
-	if err := dbtool.DB().Model(&models.TeamFlag{}).
+	if err := query.
 		Select(`team_flags.game_id, games.name AS game_name, team_flags.team_id, teams.team_name, team_flags.flag_content,
 			EXISTS (SELECT 1 FROM solves s WHERE s.game_id = team_flags.game_id AND s.challenge_id = team_flags.challenge_id AND s.team_id = team_flags.team_id AND s.solve_status = ?) AS solved`, models.SolveCorrect).
 		Joins("JOIN teams ON teams.team_id = team_flags.team_id").
 		Joins("JOIN games ON games.game_id = team_flags.game_id").
-		Where("team_flags.challenge_id = ?", challengeID).
 		Order("team_flags.game_id, team_flags.team_id").
 		Scan(&rows).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{

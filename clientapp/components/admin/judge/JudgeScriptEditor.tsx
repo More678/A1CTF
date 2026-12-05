@@ -210,7 +210,8 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
                             type="button"
                             onClick={() => handleTemplateClick(id)}
                             className={cn(
-                                'flex items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer',
+                                // 固定高度：标题一行加描述两行，各模板卡片大小一致
+                                'flex h-[72px] items-start gap-2 overflow-hidden rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer',
                                 isCurrentTemplate(id)
                                     ? 'border-primary bg-primary/10'
                                     : 'border-border/50 hover:bg-foreground/5',
@@ -218,8 +219,8 @@ export function JudgeScriptEditor({ value, onChange, flagTemplate, gameId, chall
                         >
                             <span className="mt-[2px] shrink-0">{TEMPLATE_ICONS[id]}</span>
                             <span className="flex flex-col min-w-0">
-                                <span className="text-[14px] font-bold truncate">{t(`templates.${id}`)}</span>
-                                <span className="text-[12px] text-foreground/60 line-clamp-2">{t(`template_desc.${id}`)}</span>
+                                <span className="text-[14px] leading-5 font-bold truncate">{t(`templates.${id}`)}</span>
+                                <span className="text-[12px] leading-4 text-foreground/60 line-clamp-2" title={t(`template_desc.${id}`)}>{t(`template_desc.${id}`)}</span>
                             </span>
                         </button>
                     ))}

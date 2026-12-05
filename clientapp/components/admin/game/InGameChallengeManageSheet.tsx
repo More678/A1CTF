@@ -189,6 +189,7 @@ export default function InGameChallengeManageSheet(
                                                 <JudgeConfigForm
                                                     control={form.control}
                                                     form={form}
+                                                    gameId={gameID}
                                                 />
                                             </div>
                                         </Form>

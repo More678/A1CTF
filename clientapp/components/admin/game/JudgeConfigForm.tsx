@@ -29,13 +29,15 @@ interface JudgeConfigFormProps {
     control: any;
     /** 传入整个 form 实例, 用于校验 */
     form: any;
+    /** 当前比赛，附件池查看分配只看这场比赛 */
+    gameId?: number;
 }
 
 /**
  * 比赛题目评测配置表单
  * 从 EditGameView.tsx 中抽离出的子模块, 使主文件更简洁
  */
-export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
+export function JudgeConfigForm({ control, form, gameId }: JudgeConfigFormProps) {
     const { t } = useTranslation("challenge_manage")
     const { t: tScript } = useTranslation('judge_script');
     const { t: tEdit } = useTranslation('challenge_edit');
@@ -151,7 +153,7 @@ export function JudgeConfigForm({ control, form }: JudgeConfigFormProps) {
             </div>
 
             {flagType === 'FlagTypeAttachmentPool' && (
-                <PoolFlagSection control={control} form={form} challengeId={challengeId} />
+                <PoolFlagSection control={control} form={form} challengeId={challengeId} gameId={gameId} />
             )}
             {/* 文字匹配显示 Flag 输入框和模板变量说明，脚本匹配显示评测脚本（flag 模板由脚本里的 FLAG 声明） */}
             {flagType !== 'FlagTypeAttachmentPool' && judgeType !== 'SCRIPT' && (

@@ -306,9 +306,26 @@ func AdminGetContainerFlag(c *gin.Context) {
 		return
 	}
 
+	// 静态Flag的容器没有队伍flag，返回题目的静态flag
+	if container.FlagID == nil {
+		flag, err := tasks.StaticContainerFlag(container.InGameID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"code":    500,
+				"message": i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FailedToQueryFlag"}),
+			})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"code": 200,
+			"data": gin.H{"flag_content": flag, "part_flags": nil},
+		})
+		return
+	}
+
 	// 查询对应的Flag
 	var teamFlag models.TeamFlag
-	if err := dbtool.DB().Where("flag_id = ?", container.FlagID).First(&teamFlag).Error; err != nil {
+	if err := dbtool.DB().Where("flag_id = ?", *container.FlagID).First(&teamFlag).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusNotFound, gin.H{
 				"code":    404,
