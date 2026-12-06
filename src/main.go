@@ -31,6 +31,7 @@ import (
 	redistool "a1ctf/src/utils/redis_tool"
 	"a1ctf/src/utils/ristretto_tool"
 	validatortool "a1ctf/src/utils/validator_tool"
+	judgescriptstore "a1ctf/src/utils/judge_script_store"
 	"a1ctf/src/utils/zaphelper"
 	"a1ctf/src/webmodels"
 
@@ -38,6 +39,7 @@ import (
 	"github.com/go-co-op/gocron/v2"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/spf13/viper"
+	"go.uber.org/zap"
 	"golang.org/x/time/rate"
 
 	cache "github.com/chenyahui/gin-cache"
@@ -158,6 +160,13 @@ func main() {
 
 	// 初始化 db
 	db.InitDB()
+
+	// 旧数据里直接存在评测配置中的脚本转存成文件
+	if moved, err := judgescriptstore.MoveInlineScripts(); err != nil {
+		zaphelper.Logger.Warn("move inline judge scripts failed", zap.Error(err))
+	} else if moved > 0 {
+		zaphelper.Sugar.Infof("Moved %d inline judge scripts to files", moved)
+	}
 
 	// 初始化k8s命名空间
 	if err := k8stool.InitNamespace(); err != nil {

@@ -241,6 +241,8 @@ export interface JudgeConfig {
   /** 动态Flag生成时是否做leet变换，不填视为开启 */
   leet?: boolean;
   judge_script?: string | null;
+  /** 评测脚本文件ID，数据库里只存这个，脚本内容和分段配置读取时从文件现读；保存时由后端写入 */
+  script_file_id?: string;
   judge_type: JudgeType;
   /** 分段得分题目的分段，保存时由后端从脚本 PARTS 常量读出 */
   parts?: JudgePart[];

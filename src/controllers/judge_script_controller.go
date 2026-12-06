@@ -9,10 +9,13 @@ import (
 	"a1ctf/src/utils/general"
 	i18ntool "a1ctf/src/utils/i18n_tool"
 	judgescript "a1ctf/src/utils/judge_script"
+	judgescriptstore "a1ctf/src/utils/judge_script_store"
+	"a1ctf/src/utils/zaphelper"
 	"a1ctf/src/webmodels"
 
 	"github.com/gin-gonic/gin"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
+	"go.uber.org/zap"
 )
 
 // scriptFlagTypes 脚本 FLAG_TYPE 常量取值到题目 Flag 类型的映射
@@ -80,6 +83,14 @@ func validateJudgeScript(c *gin.Context, cfg *models.JudgeConfig, flagType model
 			cfg.DecayMode = meta.DecayMode
 			cfg.BloodMode = meta.BloodMode
 		}
+		// 脚本存成文件，数据库里只记文件 ID
+		user := c.MustGet("user").(models.User)
+		fileID, err := judgescriptstore.Save(user.UserID, *cfg.JudgeScript)
+		if err != nil {
+			zaphelper.Logger.Error("save judge script failed", zap.Error(err))
+			return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "FailedToSaveFile"})
+		}
+		cfg.ScriptFileID = fileID
 	default:
 		return i18ntool.Translate(c, &i18n.LocalizeConfig{MessageID: "InvalidJudgeType"})
 	}

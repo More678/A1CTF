@@ -74,13 +74,16 @@ func (e *JudgeType) Scan(value interface{}) error {
 }
 
 type JudgeConfig struct {
-	JudgeType    JudgeType `json:"judge_type"`
-	JudgeScript  *string   `json:"judge_script,omitempty"`
-	FlagTemplate *string   `json:"flag_template,omitempty"`
+	JudgeType JudgeType `json:"judge_type"`
+	// JudgeScript 评测脚本内容。数据库里只存 ScriptFileID，读出时按文件 ID 填回
+	JudgeScript *string `json:"judge_script,omitempty"`
+	// ScriptFileID 评测脚本文件（uploads 表）的 ID，保存题目时由后端写入
+	ScriptFileID string  `json:"script_file_id,omitempty"`
+	FlagTemplate *string `json:"flag_template,omitempty"`
 	// Leet 动态 Flag 生成时是否对 flag 内容做 leet 变换，不填视为开启
 	Leet *bool `json:"leet,omitempty"`
 
-	// 以下字段在保存时从评测脚本的 PARTS / DECAY / BLOOD 常量读出，不由前端填写
+	// 以下字段从评测脚本的 PARTS / DECAY / BLOOD 常量读出，不由前端填写，也不存进数据库
 	Parts     []JudgePart `json:"parts,omitempty"`
 	DecayMode string      `json:"decay_mode,omitempty"`
 	BloodMode string      `json:"blood_mode,omitempty"`
@@ -153,8 +156,52 @@ func (e *JudgeConfig) FindPart(id string) *JudgePart {
 	return nil
 }
 
+// JudgeScriptFile 评测脚本文件的内容和脚本里声明的配置
+type JudgeScriptFile struct {
+	Script    string
+	Flag      string
+	Parts     []JudgePart
+	DecayMode string
+	BloodMode string
+}
+
+// LoadJudgeScript 按文件 ID 读出评测脚本，由 judge_script_store 包注册
+var LoadJudgeScript func(fileID string) (*JudgeScriptFile, error)
+
+// storedJudgeConfig 脚本已经存成文件时写进数据库的评测配置：只引用脚本文件，脚本里的配置读出时现读
+type storedJudgeConfig struct {
+	JudgeType    JudgeType `json:"judge_type"`
+	ScriptFileID string    `json:"script_file_id,omitempty"`
+	FlagTemplate *string   `json:"flag_template,omitempty"`
+	Leet         *bool     `json:"leet,omitempty"`
+}
+
+// Value 写进数据库。脚本匹配且脚本已存成文件时只写文件 ID；脚本里声明了 FLAG 时 flag 模板也不写，读出时从脚本取。
+// 脚本还没存成文件（或内容和文件不一致）时按原样写入，启动时会被转存成文件
 func (e JudgeConfig) Value() (driver.Value, error) {
-	return sonic.Marshal(e)
+	s := storedJudgeConfig{JudgeType: e.JudgeType, FlagTemplate: e.FlagTemplate, Leet: e.Leet}
+	if e.JudgeType != JudgeTypeScript {
+		return sonic.Marshal(s)
+	}
+	if e.ScriptFileID == "" || LoadJudgeScript == nil {
+		return sonic.Marshal(e)
+	}
+	file, err := LoadJudgeScript(e.ScriptFileID)
+	if err != nil || (e.JudgeScript != nil && *e.JudgeScript != file.Script) {
+		if e.JudgeScript == nil {
+			// 文件读不到也没有脚本内容，保留文件引用
+			s.ScriptFileID = e.ScriptFileID
+			return sonic.Marshal(s)
+		}
+		inline := e
+		inline.ScriptFileID = ""
+		return sonic.Marshal(inline)
+	}
+	s.ScriptFileID = e.ScriptFileID
+	if file.Flag != "" {
+		s.FlagTemplate = nil
+	}
+	return sonic.Marshal(s)
 }
 
 func (e *JudgeConfig) Scan(value interface{}) error {
@@ -162,7 +209,31 @@ func (e *JudgeConfig) Scan(value interface{}) error {
 	if !ok {
 		return errors.New("type assertion to []byte failed")
 	}
-	return sonic.Unmarshal(b, e)
+	if err := sonic.Unmarshal(b, e); err != nil {
+		return err
+	}
+	e.loadScriptFile()
+	return nil
+}
+
+// loadScriptFile 按文件 ID 填回脚本内容和脚本里声明的配置。文件读不到时脚本为空，评测会报错
+func (e *JudgeConfig) loadScriptFile() {
+	if e.JudgeType != JudgeTypeScript || e.ScriptFileID == "" || LoadJudgeScript == nil {
+		return
+	}
+	file, err := LoadJudgeScript(e.ScriptFileID)
+	if err != nil {
+		return
+	}
+	script := file.Script
+	e.JudgeScript = &script
+	e.Parts = append([]JudgePart(nil), file.Parts...)
+	e.DecayMode = file.DecayMode
+	e.BloodMode = file.BloodMode
+	if file.Flag != "" {
+		flag := file.Flag
+		e.FlagTemplate = &flag
+	}
 }
 
 type ChallengeCategory string

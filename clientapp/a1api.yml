@@ -4550,6 +4550,9 @@ components:
         judge_script:
           type: string
           nullable: true
+        script_file_id:
+          type: string
+          description: 评测脚本文件ID，数据库里只存这个，脚本内容和分段配置读取时从文件现读；保存时由后端写入
         judge_type:
           $ref: '#/components/schemas/JudgeType'
         parts:
