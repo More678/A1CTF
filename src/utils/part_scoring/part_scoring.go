@@ -118,7 +118,7 @@ func LoadValidPartSolves(gameIDs []int64) ([]models.PartSolve, error) {
 
 	valid := make([]models.PartSolve, 0, len(partSolves))
 	for _, ps := range partSolves {
-		if ps.Team.TeamStatus == models.ParticipateApproved {
+		if ps.Team.Counted() {
 			valid = append(valid, ps)
 		}
 	}

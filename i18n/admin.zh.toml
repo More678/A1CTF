@@ -698,3 +698,19 @@ other = "静态Flag按原文比对，模板变量不会被替换。需要每队�
 [NoLeetNeedsTeamVariable]
 description = "关闭leet时，flag模板里必须包含[team_hash]、[team_name]、[uuid]或[random_string_N]，否则各队flag相同"
 other = "关闭leet时，flag模板里必须包含[team_hash]、[team_name]、[uuid]或[random_string_N]，否则各队flag相同"
+
+[CannotHideAdminTeam]
+description = "管理员队伍不能隐藏"
+other = "管理员队伍不能隐藏"
+
+[FailedToSetTeamHidden]
+description = "设置队伍隐藏失败"
+other = "设置队伍隐藏失败"
+
+[TeamHidden]
+description = "队伍已隐藏"
+other = "队伍已隐藏"
+
+[TeamUnhidden]
+description = "队伍已取消隐藏"
+other = "队伍已取消隐藏"

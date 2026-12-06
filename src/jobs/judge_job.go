@@ -169,7 +169,8 @@ func insertSolve(judge *models.Judge, announceBlood bool) error {
 		return fmt.Errorf("database error: %w data: %+v", err, judge)
 	}
 
-	if announceBlood && newSolve.Rank <= 3 {
+	// 隐藏队伍不发一二三血公告
+	if announceBlood && newSolve.Rank <= 3 && !judge.Team.Hidden {
 		var solveDetail = models.Solve{}
 
 		if err := dbtool.DB().Where("solve_id = ?", newSolve.SolveID).Preload("Challenge").Preload("Team").First(&solveDetail).Error; err != nil {

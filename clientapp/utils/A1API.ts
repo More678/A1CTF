@@ -873,6 +873,15 @@ export interface AdminListTeamItem {
   status: ParticipationStatus;
   /** @format double */
   score: number;
+  /** 隐藏队伍：不出现在排行榜上，解题不计入解出人数、分值衰减和一二三血 */
+  hidden?: boolean;
+}
+
+export interface AdminSetTeamHiddenPayload {
+  /** @format int64 */
+  team_id: number;
+  game_id?: number;
+  hidden: boolean;
 }
 
 export interface AdminListTeamsPayload {
@@ -3921,6 +3930,33 @@ export class Api<
         ErrorMessage
       >({
         path: `/api/admin/team/unban`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description 隐藏的队伍仍可正常做题，但不出现在排行榜上，解题不计入解出人数、分值衰减和一二三血
+     *
+     * @tags admin
+     * @name AdminSetTeamHidden
+     * @summary 隐藏或取消隐藏队伍
+     * @request POST:/api/admin/team/hidden
+     */
+    adminSetTeamHidden: (
+      data: AdminSetTeamHiddenPayload,
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          code: number;
+          message: string;
+        },
+        ErrorMessage
+      >({
+        path: `/api/admin/team/hidden`,
         method: "POST",
         body: data,
         type: ContentType.Json,

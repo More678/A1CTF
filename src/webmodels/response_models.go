@@ -191,6 +191,7 @@ type AdminListTeamItem struct {
 	Members    []AdminSimpleTeamMemberInfo `json:"members"`
 	Status     models.ParticipationStatus  `json:"status"`
 	Score      float64                     `json:"score"`
+	Hidden     bool                        `json:"hidden"`
 }
 
 type TimeLineScoreItem struct {

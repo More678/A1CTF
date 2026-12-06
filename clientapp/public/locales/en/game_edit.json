@@ -273,6 +273,18 @@
             "unban": "Unban Team",
             "loading": "Unbanning team..."
         },
+        "hide": {
+            "title": "Confirm Hide",
+            "description": "The team can still solve challenges, but it will not appear on the scoreboard, and its solves will not count toward solve counts, score decay or bloods, so other teams' scores are unaffected.",
+            "hide": "Hide Team",
+            "loading": "Hiding team"
+        },
+        "unhide": {
+            "title": "Confirm Unhide",
+            "description": "The team will appear on the scoreboard again and its solves will count toward solve counts, score decay and bloods, which may change other teams' scores.",
+            "unhide": "Unhide Team",
+            "loading": "Unhiding team"
+        },
         "refresh": {
             "success": "Team status updated",
             "error": "Failed to update team status"
@@ -291,7 +303,8 @@
             "banned": "Banned",
             "rejected": "Rejected",
             "accepted": "Accepted",
-            "default": "Not Registered"
+            "default": "Not Registered",
+            "hidden": "Hidden"
         },
         "score": "Score",
         "member": "Team Members",

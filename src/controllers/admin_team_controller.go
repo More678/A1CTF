@@ -125,6 +125,7 @@ func AdminListTeams(c *gin.Context) {
 			Members:    tmpMembers,
 			Status:     team.TeamStatus,
 			Score:      team.TeamScore,
+			Hidden:     team.Hidden,
 		}
 
 		if team.Group != nil {

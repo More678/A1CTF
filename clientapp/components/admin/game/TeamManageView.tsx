@@ -11,7 +11,7 @@ import {
     useReactTable,
 } from "@tanstack/react-table"
 
-import { ArrowLeft, ArrowRight, ArrowUpDown, ChevronDown, MoreHorizontal, LockIcon, CheckIcon, TrashIcon, UnlockIcon, ClipboardList, RefreshCw, Copy, Tag } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUpDown, ChevronDown, MoreHorizontal, LockIcon, CheckIcon, TrashIcon, UnlockIcon, ClipboardList, RefreshCw, Copy, Tag, Eye, EyeOff } from "lucide-react"
 
 import * as React from "react"
 
@@ -222,6 +222,29 @@ export function TeamManageView(
         });
     };
 
+    // 隐藏或取消隐藏队伍：隐藏的队伍仍可做题，但不出现在排行榜上，也不影响其他队伍的得分
+    const handleSetTeamHidden = (teamId: number, hidden: boolean) => {
+        const key = hidden ? "hide" : "unhide";
+        setConfirmDialog({
+            isOpen: true,
+            title: t(`team.${key}.title`),
+            description: t(`team.${key}.description`),
+            onConfirm: () => {
+                toast.promise(api.admin.adminSetTeamHidden({ team_id: teamId, game_id: gameId, hidden }), {
+                    pending: `${t(`team.${key}.loading`)}...`,
+                    success: {
+                        render() {
+                            fetchTeams();
+                            return t("team.refresh.success");
+                        },
+                    },
+                    error: t("team.refresh.error"),
+                });
+                setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+            }
+        });
+    };
+
     // 获取状态对应的颜色和中文显示
     const getStatusColorAndText = (status: ParticipationStatus) => {
         switch (status) {
@@ -283,13 +306,19 @@ export function TeamManageView(
                 const status = row.getValue("status") as ParticipationStatus;
                 const { color, text } = getStatusColorAndText(status);
                 return (
-                    <div className="w-full flex">
+                    <div className="w-full flex gap-1">
                         <Badge
                             className="capitalize px-[10px] flex justify-center select-none"
                             style={{ backgroundColor: color }}
                         >
                             {text}
                         </Badge>
+                        {row.original.hidden && (
+                            <Badge variant="secondary" className="px-[10px] flex gap-1 justify-center select-none">
+                                <EyeOff className="h-3 w-3" />
+                                {t("team.status.hidden")}
+                            </Badge>
+                        )}
                     </div>
                 )
             },
@@ -432,6 +461,10 @@ export function TeamManageView(
                                     <UnlockIcon className="h-4 w-4 mr-2" />
                                     {t("team.unban.unban")}
                                 </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleSetTeamHidden(team.team_id, !team.hidden)}>
+                                    {team.hidden ? <Eye className="h-4 w-4 mr-2" /> : <EyeOff className="h-4 w-4 mr-2" />}
+                                    {team.hidden ? t("team.unhide.unhide") : t("team.hide.hide")}
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                     onClick={() => handleDeleteTeam(team.team_id)}
                                     className="text-red-600"
@@ -474,7 +507,8 @@ export function TeamManageView(
                     user_id: member.user_id
                 })),
                 status: item.status,
-                score: item.score
+                score: item.score,
+                hidden: item.hidden ?? false
             })) as TeamModel[]
         }
     )

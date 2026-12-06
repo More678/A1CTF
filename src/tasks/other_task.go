@@ -88,7 +88,7 @@ func HandleRecalculateRankForAChallengeTask(ctx context.Context, t *asynq.Task) 
 
 			var curRank int32 = 1
 			for idx, solve := range solves {
-				if solve.Team.TeamStatus != models.ParticipateApproved {
+				if !solve.Team.Counted() {
 					continue
 				}
 				solves[idx].Rank = curRank
@@ -125,7 +125,7 @@ func recalculatePartRanks(tx *gorm.DB, game *models.Game, challengeID int64) err
 
 	nextRank := make(map[string]int32) // part_id -> 下一个名次
 	for idx, ps := range partSolves {
-		if ps.Team.TeamStatus != models.ParticipateApproved {
+		if !ps.Team.Counted() {
 			continue
 		}
 		if nextRank[ps.PartID] == 0 {

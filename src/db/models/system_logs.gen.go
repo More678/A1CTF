@@ -88,6 +88,8 @@ const (
 	ActionReject        = "REJECT"
 	ActionBan           = "BAN"
 	ActionUnban         = "UNBAN"
+	ActionHide          = "HIDE"
+	ActionUnhide        = "UNHIDE"
 	ActionResetPassword = "RESET_PASSWORD"
 	ActionUpload        = "UPLOAD"
 	ActionDownload      = "DOWNLOAD"

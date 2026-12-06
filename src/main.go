@@ -384,6 +384,7 @@ func main() {
 			teamGroup.POST("/approve", controllers.AdminApproveTeam)
 			teamGroup.POST("/ban", controllers.AdminBanTeam)
 			teamGroup.POST("/unban", controllers.AdminUnbanTeam)
+			teamGroup.POST("/hidden", controllers.AdminSetTeamHidden)
 			teamGroup.POST("/delete", controllers.AdminDeleteTeam)
 			teamGroup.GET("/hash/:team_hash", controllers.AdminGetTeamByHash)
 		}

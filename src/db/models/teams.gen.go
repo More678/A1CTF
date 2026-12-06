@@ -69,6 +69,8 @@ type Team struct {
 	TeamStatus      ParticipationStatus `gorm:"column:team_status;not null" json:"team_status"`
 	GroupID         *int64              `gorm:"column:group_id" json:"group_id"`
 	TeamType        TeamType            `gorm:"column:team_type;not null" json:"team_type"`
+	// Hidden 隐藏队伍：仍可正常做题，但不出现在排行榜上，解题不计入解出人数、分值衰减和一二三血
+	Hidden bool `gorm:"column:hidden;not null;default:false" json:"hidden"`
 
 	// 关联
 	Group *GameGroup `gorm:"foreignKey:GroupID;references:group_id" json:"group,omitempty"`
@@ -77,4 +79,9 @@ type Team struct {
 // TableName 获取Team的表名
 func (*Team) TableName() string {
 	return TableNameTeam
+}
+
+// Counted 队伍的解题是否计入解出人数、排名、分值衰减和一二三血：审核通过且没有被隐藏
+func (t *Team) Counted() bool {
+	return t.TeamStatus == ParticipateApproved && !t.Hidden
 }

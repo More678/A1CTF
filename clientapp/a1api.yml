@@ -2590,6 +2590,45 @@ paths:
             schema:
               $ref: '#/components/schemas/AdminTeamOperationPayload'
         required: true
+  /api/admin/team/hidden:
+    post:
+      tags: [admin]
+      operationId: adminSetTeamHidden
+      summary: 隐藏或取消隐藏队伍
+      description: 隐藏的队伍仍可正常做题，但不出现在排行榜上，解题不计入解出人数、分值衰减和一二三血
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSetTeamHiddenPayload'
+        required: true
+      responses:
+        '200':
+          description: 设置成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                required:
+                  - code
+                  - message
+        '403':
+          description: 管理员队伍不能隐藏
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '404':
+          description: 未找到队伍
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
   /api/admin/team/delete:
     post:
       tags: [admin]
@@ -5671,6 +5710,9 @@ components:
         score:
           type: number
           format: double
+        hidden:
+          type: boolean
+          description: 隐藏队伍：不出现在排行榜上，解题不计入解出人数、分值衰减和一二三血
       required:
         - team_id
         - team_name
@@ -5693,6 +5735,19 @@ components:
       required:
         - game_id
         - size
+    AdminSetTeamHiddenPayload:
+      type: object
+      properties:
+        team_id:
+          type: integer
+          format: int64
+        game_id:
+          type: integer
+        hidden:
+          type: boolean
+      required:
+        - team_id
+        - hidden
     AdminTeamOperationPayload:
       type: object
       properties:

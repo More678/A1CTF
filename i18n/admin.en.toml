@@ -698,3 +698,19 @@ other = "Static flags are compared literally and template variables are not repl
 [NoLeetNeedsTeamVariable]
 description = "With leet off, the flag template must contain [team_hash], [team_name], [uuid] or [random_string_N], otherwise every team gets the same flag"
 other = "With leet off, the flag template must contain [team_hash], [team_name], [uuid] or [random_string_N], otherwise every team gets the same flag"
+
+[CannotHideAdminTeam]
+description = "The admin team cannot be hidden"
+other = "The admin team cannot be hidden"
+
+[FailedToSetTeamHidden]
+description = "Failed to change team visibility"
+other = "Failed to change team visibility"
+
+[TeamHidden]
+description = "Team hidden"
+other = "Team hidden"
+
+[TeamUnhidden]
+description = "Team is visible again"
+other = "Team is visible again"

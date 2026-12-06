@@ -78,6 +78,12 @@ type AdminTeamOperationPayload struct {
 	GameID int64 `json:"game_id"`
 }
 
+type AdminSetTeamHiddenPayload struct {
+	TeamID int64 `json:"team_id" binding:"required"`
+	GameID int64 `json:"game_id"`
+	Hidden bool  `json:"hidden"`
+}
+
 // Admin Container payloads
 
 // AdminUpdateUserPayload 用户管理的负载

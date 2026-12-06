@@ -16,7 +16,7 @@ import (
 func filterValidSolves(solves []models.Solve) []models.Solve {
 	var filtered []models.Solve
 	for _, solve := range solves {
-		if solve.Team.TeamStatus == models.ParticipateApproved {
+		if solve.Team.Counted() {
 			filtered = append(filtered, solve)
 		}
 	}

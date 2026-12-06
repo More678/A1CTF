@@ -59,7 +59,7 @@ func acceptPartJudge(judge *models.Judge, partID string) error {
 		}
 		rank := int32(1)
 		for _, ps := range partSolves {
-			if ps.Team.TeamStatus == models.ParticipateApproved {
+			if ps.Team.Counted() {
 				rank++
 			}
 		}
@@ -81,7 +81,8 @@ func acceptPartJudge(judge *models.Judge, partID string) error {
 			return fmt.Errorf("database error: %w", err)
 		}
 
-		if cfg.BloodMode == models.PartModePart && rank <= 3 {
+		// 隐藏队伍不发一二三血公告
+		if cfg.BloodMode == models.PartModePart && rank <= 3 && !judge.Team.Hidden {
 			announcePartBlood(judge, part, rank)
 		}
 	}

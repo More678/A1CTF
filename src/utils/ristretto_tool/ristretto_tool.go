@@ -269,7 +269,7 @@ func CachedGameInfo(gameID int64) (*models.Game, error) {
 func filterValidSolves(solves []models.Solve) []models.Solve {
 	var filtered []models.Solve
 	for _, solve := range solves {
-		if solve.Team.TeamStatus == models.ParticipateApproved {
+		if solve.Team.Counted() {
 			filtered = append(filtered, solve)
 		}
 	}
@@ -324,7 +324,7 @@ func CalculateGameScoreBoard(gameID int64) (*webmodels.CachedGameScoreBoardData,
 
 	// 获取所有队伍，排除掉 Admin 队伍
 	var teams []models.Team
-	if err := dbtool.DB().Where("game_id = ? AND team_status = ? AND team_type = ?", gameID, models.ParticipateApproved, models.TeamTypePlayer).Preload("Group").Find(&teams).Error; err != nil {
+	if err := dbtool.DB().Where("game_id = ? AND team_status = ? AND team_type = ? AND hidden = ?", gameID, models.ParticipateApproved, models.TeamTypePlayer, false).Preload("Group").Find(&teams).Error; err != nil {
 		return nil, errors.New("failed to load teams")
 	}
 
